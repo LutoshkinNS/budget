@@ -117,7 +117,7 @@ interface Transactions {
     @query type?: TransactionType,
     @minValue(1)
     @query categoryId?: integer,
-  ): Transaction[] | TransactionErrorResponse | HttpForbiddenResponse | AuthUnauthorizedResponse | InternalServerErrorResponse | TooManyRequestsResponse;
+  ): Transaction[] | TransactionErrorResponse | HttpNotFoundResponse | HttpForbiddenResponse | AuthUnauthorizedResponse | InternalServerErrorResponse | TooManyRequestsResponse;
 
   @route("/category-summary")
   @get categorySummary(
@@ -134,7 +134,7 @@ interface Transactions {
     @path accountId: integer,
     @query from: utcDateTime,
     @query to: utcDateTime,
-  ): TransactionSummary | TransactionErrorResponse | HttpForbiddenResponse | AuthUnauthorizedResponse | InternalServerErrorResponse | TooManyRequestsResponse;
+  ): TransactionSummary | TransactionErrorResponse | HttpNotFoundResponse | HttpForbiddenResponse | AuthUnauthorizedResponse | InternalServerErrorResponse | TooManyRequestsResponse;
 
   @route("/{transactionId}")
   @get get(

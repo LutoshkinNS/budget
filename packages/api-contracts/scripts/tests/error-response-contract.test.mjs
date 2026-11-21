@@ -10,9 +10,15 @@ const JSON_CONTENT_TYPE = "application/json";
 const SCHEMA_REFERENCE_PREFIX = "#/components/schemas/";
 const PUBLIC_CLIENT_EVENT = "Auth_clientEvent";
 const METHODS_WITH_BODY = new Set(["post", "patch", "delete"]);
+const NOT_FOUND_RESPONSE = { status: 404, schema: "NotFoundError" };
+const TRANSACTION_READS_WITH_NOT_FOUND = [
+  "Transactions_list",
+  "Transactions_summary",
+];
 const ERROR_SCHEMAS = new Map([
   [400, "ValidationError"],
   [401, "UnauthorizedError"],
+  [NOT_FOUND_RESPONSE.status, NOT_FOUND_RESPONSE.schema],
   [413, "PayloadTooLargeError"],
   [415, "UnsupportedMediaTypeError"],
   [500, "InternalServerError"],
@@ -34,7 +40,7 @@ const BUSINESS = {
   invitation: {
     schema: "InvitationNotFoundError",
     code: "INVITATION_NOT_FOUND",
-    status: 404,
+    status: NOT_FOUND_RESPONSE.status,
   },
 };
 const EXPECTED_OPERATIONS = [
@@ -52,9 +58,8 @@ const EXPECTED_OPERATIONS = [
   "CategorySubcategories_get",
   "CategorySubcategories_create",
   "CategorySubcategories_delete",
-  "Transactions_list",
+  ...TRANSACTION_READS_WITH_NOT_FOUND,
   "Transactions_categorySummary",
-  "Transactions_summary",
   "Transactions_get",
   "Transactions_create",
   "Transactions_update",
@@ -141,6 +146,32 @@ test("business errors retain exact code and HTTP status while technical token sc
     false,
   );
 });
+
+for (const operationId of TRANSACTION_READS_WITH_NOT_FOUND) {
+  test(`${operationId} describes its not-found response`, async () => {
+    const contract = await loadContract();
+    const operation = Object.values(contract.paths)
+      .flatMap((path) => Object.values(path))
+      .find((operation) => operation.operationId === operationId);
+    assert.ok(operation, `Missing operation ${operationId}`);
+    const response = operation.responses[NOT_FOUND_RESPONSE.status];
+    assert.ok(
+      response,
+      `${operationId} is missing HTTP${NOT_FOUND_RESPONSE.status}`,
+    );
+    const schema = response.content[JSON_CONTENT_TYPE].schema;
+    assert.deepEqual(schema, {
+      $ref: SCHEMA_REFERENCE_PREFIX + NOT_FOUND_RESPONSE.schema,
+    });
+    const body = resolveSchema(contract, schema);
+    assert.ok(body.required.includes("message"));
+    assert.ok(body.required.includes("statusCode"));
+    assert.equal(body.required.includes("code"), false);
+    assert.equal(body.properties.message.type, "string");
+    assert.equal(body.properties.statusCode.type, "number");
+    assert.equal(body.properties.statusCode.default, NOT_FOUND_RESPONSE.status);
+  });
+}
 
 test("every published operation describes its reachable framework and authentication errors", async () => {
   const contract = await loadContract();

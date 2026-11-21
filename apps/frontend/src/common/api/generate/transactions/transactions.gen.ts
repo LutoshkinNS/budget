@@ -91,6 +91,7 @@ export const getTransactionsListQueryOptions = <
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -136,6 +137,7 @@ export type TransactionsListQueryError =
   | ValidationErrorDTO
   | UnauthorizedErrorDTO
   | ForbiddenErrorDTO
+  | NotFoundErrorDTO
   | TooManyRequestsErrorDTO
   | InternalServerErrorDTO;
 
@@ -145,6 +147,7 @@ export function useTransactionsList<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -178,6 +181,7 @@ export function useTransactionsList<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -211,6 +215,7 @@ export function useTransactionsList<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -237,6 +242,7 @@ export function useTransactionsList<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -691,6 +697,7 @@ export const getTransactionsSummaryQueryOptions = <
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -736,6 +743,7 @@ export type TransactionsSummaryQueryError =
   | ValidationErrorDTO
   | UnauthorizedErrorDTO
   | ForbiddenErrorDTO
+  | NotFoundErrorDTO
   | TooManyRequestsErrorDTO
   | InternalServerErrorDTO;
 
@@ -745,6 +753,7 @@ export function useTransactionsSummary<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -778,6 +787,7 @@ export function useTransactionsSummary<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -811,6 +821,7 @@ export function useTransactionsSummary<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
@@ -837,6 +848,7 @@ export function useTransactionsSummary<
     | ValidationErrorDTO
     | UnauthorizedErrorDTO
     | ForbiddenErrorDTO
+    | NotFoundErrorDTO
     | TooManyRequestsErrorDTO
     | InternalServerErrorDTO,
 >(
