@@ -7,12 +7,15 @@ import accountAccessPlugin from './plugins/account-access/account-access.plugin.
 import apiObservationPlugin from './plugins/api-observation/api-observation.js';
 import type { ApiObservationOptions } from './plugins/api-observation/types.js';
 import envPlugin from './plugins/env/envPlugin.js';
-import errorHandlerPlugin from './plugins/error-handler/error-handler-plugin.js';
+import errorHandlerPlugin, {
+  handleRequestError
+} from './plugins/error-handler/error-handler-plugin.js';
 import jwtPlugin from './plugins/jwt/jwt-plugin.js';
 import prismaPlugin from './plugins/prisma/prismaPlugin.js';
 
 export default async function appInit(options?: ApiObservationOptions) {
   const app = fastify({
+    frameworkErrors: handleRequestError,
     logger: {
       serializers: {
         req: (request: { id?: string; method: string }) => ({

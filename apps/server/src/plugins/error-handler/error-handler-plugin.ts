@@ -1,7 +1,7 @@
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
-import { FastifyApp } from '#src/app-init.js';
+import type { FastifyApp } from '#src/app-init.js';
 
 import { ERROR_HANDLER } from './constants.js';
 import {
@@ -28,12 +28,18 @@ function logError(
   }
 }
 
+export function handleRequestError(
+  error: unknown,
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const normalized = normalizeError(error);
+  logError(request, normalized);
+  return reply.code(normalized.response.statusCode).send(normalized.response);
+}
+
 async function errorHandlerPlugin(app: FastifyApp) {
-  app.setErrorHandler((error, request, reply) => {
-    const normalized = normalizeError(error);
-    logError(request, normalized);
-    return reply.code(normalized.response.statusCode).send(normalized.response);
-  });
+  app.setErrorHandler(handleRequestError);
 
   app.setNotFoundHandler((request, reply) => {
     const normalized = getNotFoundError();
