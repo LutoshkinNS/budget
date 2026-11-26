@@ -2,24 +2,22 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 
 import type { ApiError } from "./api-error.ts";
-import type {
-  ApiObserver,
-  ApiOperation,
-  ApiRequestMethod,
-} from "./api-observation.ts";
+import type { ApiObserver } from "./api-observation.ts";
 import { safeObserve } from "./api-observation.ts";
 import { createAppQueryClient } from "./app-query.ts";
-import { createRefreshState, createRequestCore } from "./request-validated.ts";
+import {
+  type ApiRequestOptions,
+  createRefreshState,
+  createRequestCore,
+} from "./request-validated.ts";
 
 export type ApiTransport = {
   requestValidated<S extends z.ZodType>(
     url: string,
-    options: {
-      method: ApiRequestMethod;
-      operation: ApiOperation;
-    } & Omit<RequestInit, "method">,
+    options: ApiRequestOptions,
     schema: S,
   ): Promise<z.output<S>>;
+  requestVoid(url: string, options: ApiRequestOptions): Promise<void>;
 };
 
 export type ApiRuntime = {
@@ -60,6 +58,7 @@ export function createApiRuntime({
     transport: {
       requestValidated: (url, options, schema) =>
         requestCore.requestValidated(url, options, schema),
+      requestVoid: (url, options) => requestCore.requestVoid(url, options),
     },
     queryClient,
     dispose: () => {

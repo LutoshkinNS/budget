@@ -1,5 +1,8 @@
+export const API_OPERATION_TRANSACTIONS_LIST = "transactionsList" as const;
+
 export type ApiOperation =
   | "categoriesList"
+  | typeof API_OPERATION_TRANSACTIONS_LIST
   | "authRefresh"
   | "unknown-operation";
 

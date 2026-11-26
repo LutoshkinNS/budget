@@ -1,7 +1,7 @@
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { API_ERROR_KIND, ApiError } from "../api-error";
+import { API_ERROR_FEEDBACK, API_ERROR_KIND, ApiError } from "../api-error";
 import type { ApiObservation } from "../api-observation";
 import { createApiRuntime } from "../api-runtime";
 import { fetcher } from "../fetcher";
@@ -17,6 +17,12 @@ const categories = [
   { id: 3, accountId: 42, type: "expense", name: "Продукты", iconKey: null },
 ];
 const runtimes: ReturnType<typeof createApiRuntime>[] = [];
+const BODY_READ_EVENT = {
+  completed: "http-completed",
+  failed: "body-error",
+  operation: "categoriesList",
+  method: "GET",
+} as const;
 
 afterEach(() => {
   runtimes.splice(0).forEach((runtime) => runtime.dispose());
@@ -254,6 +260,63 @@ describe("API error pilot runtime", () => {
     },
   );
 
+  it.each([
+    {
+      status: 200,
+      kind: API_ERROR_KIND.invalidResponse,
+      feedback: API_ERROR_FEEDBACK.invalidResponse,
+    },
+    {
+      status: 400,
+      kind: API_ERROR_KIND.http,
+      feedback: API_ERROR_FEEDBACK.request,
+    },
+    {
+      status: 500,
+      kind: API_ERROR_KIND.http,
+      feedback: API_ERROR_FEEDBACK.request,
+    },
+  ])(
+    "keeps a failed body read distinct from invalid JSON after HTTP$status",
+    async ({ status, kind, feedback }) => {
+      const response = Response.json(categories, { status });
+      vi.spyOn(response, "text").mockRejectedValue(
+        new Error("private-body-read-failure"),
+      );
+      const events: ApiObservation[] = [];
+      const runtime = createApiRuntime({
+        fetch: vi.fn<typeof fetch>(async () => response),
+        notifyError: vi.fn(),
+        observe: (event) => {
+          events.push(event);
+        },
+      });
+      runtimes.push(runtime);
+      const request = runtime.transport.requestValidated(
+        "/api/v1/accounts/42/categories",
+        {
+          method: BODY_READ_EVENT.method,
+          operation: BODY_READ_EVENT.operation,
+        },
+        CategoriesListResponse,
+      );
+      await expect(request).rejects.toBeInstanceOf(ApiError);
+      await expect(request).rejects.toMatchObject({
+        kind,
+        statusCode: status,
+        message: feedback.message,
+      });
+      expect(events).toEqual([
+        expect.objectContaining({
+          event: BODY_READ_EVENT.completed,
+          operation: BODY_READ_EVENT.operation,
+          outcome: BODY_READ_EVENT.failed,
+          status,
+        }),
+      ]);
+    },
+  );
+
   it.each([200, 400])(
     "keeps a body-read AbortError as cancellation after HTTP%s headers",
     async (status) => {
@@ -354,7 +417,10 @@ describe("API error pilot runtime", () => {
     );
     expect.soft(await first).toBe(reason);
     expect.soft(await second).toBeInstanceOf(ApiError);
-    expect(await second).toMatchObject({ kind: API_ERROR_KIND.http, statusCode: 500 });
+    expect(await second).toMatchObject({
+      kind: API_ERROR_KIND.http,
+      statusCode: 500,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(
       fetchMock.mock.calls.filter(([url]) =>

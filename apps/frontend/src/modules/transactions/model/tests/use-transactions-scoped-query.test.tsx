@@ -3,7 +3,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAppQueryClient } from "@/common/api/app-query";
+import { API_ERROR_KIND, ApiError } from "@/common/api/api-error";
+import { createApiRuntime } from "@/common/api/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { getSessionContext } from "@/modules/user";
 
@@ -15,7 +17,8 @@ import {
   useTransactionSummary,
 } from "../use-transactions.ts";
 
-let queryClient: ReturnType<typeof createAppQueryClient>;
+let runtime: ReturnType<typeof createApiRuntime>;
+let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];
 
 vi.mock("@/common/lib/notifications", () => ({
   useNotifications: () => ({ notifications: [], addNotification: vi.fn() }),
@@ -25,6 +28,9 @@ const RANGE = {
   from: "2026-10-01T00:00:00.000Z",
   to: "2026-10-02T00:00:00.000Z",
 };
+const LIST_FILTERS = { ...RANGE, categoryId: 3, type: "expense" } as const;
+const CREATED_STATUS = 201;
+const OTHER_ACCOUNT_ID = 43;
 const ME_42 = {
   accounts: [{ id: 42, name: "Счёт", initialBalance: 0, isOwner: true }],
   userId: 1,
@@ -79,7 +85,10 @@ function stubFetch(handlers: {
   categorySummary?: () => Response | Promise<Response>;
 }) {
   const fetchMock = vi.fn(
-    async (input: RequestInfo | URL): Promise<Response> => {
+    async (
+      input: RequestInfo | URL,
+      _init?: RequestInit,
+    ): Promise<Response> => {
       const url = String(input);
       if (url.includes("/api/v1/auth/me")) return handlers.authMe();
       if (url.includes("/api/v1/accounts/42/transactions/category-summary")) {
@@ -113,15 +122,22 @@ function stubFetch(handlers: {
 }
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  <ApiRuntimeContext.Provider value={runtime}>
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  </ApiRuntimeContext.Provider>
 );
 
 beforeEach(() => {
-  queryClient = createAppQueryClient(() => {});
+  runtime = createApiRuntime({
+    fetch: (input, init) => globalThis.fetch(input, init),
+    notifyError: vi.fn(),
+  });
+  queryClient = runtime.queryClient;
   queryClient.clear();
 });
 afterEach(() => {
   cleanup();
+  runtime.dispose();
   queryClient.clear();
   vi.unstubAllGlobals();
 });
@@ -167,9 +183,10 @@ describe("useTransactions / useTransactionSummary me-guard", () => {
       expect(result.current.summary.data?.totalBalance).toBe(90),
     );
 
-    expect(queryClient.getQueryData(transactionKeys.list(42, RANGE))).toEqual(
-      transactionsPayload,
-    );
+    expect(
+      queryClient.getQueryData(transactionKeys.list(42, RANGE)),
+    ).toStrictEqual(transactionsPayload);
+    expect(result.current.list.transactions[0]?.description).toBeNull();
     expect(
       queryClient.getQueryData(
         transactionKeys.summary(42, { from: RANGE.from, to: RANGE.to }),
@@ -203,13 +220,53 @@ describe("useTransactions / useTransactionSummary me-guard", () => {
     second.unmount();
   });
 
-  it("keeps valid cached operations when a background response is invalid", async () => {
+  it("caches an empty list for the requested filters and forwards its signal", async () => {
+    seedMe(42);
+    const { fetchMock } = stubFetch({
+      authMe: () => Response.json(ME_42),
+      list: () => Response.json([]),
+    });
+    const { result } = renderHook(() => useTransactions(LIST_FILTERS), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.hasValidData).toBe(true));
+    expect(
+      queryClient.getQueryData(transactionKeys.list(42, LIST_FILTERS)),
+    ).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/accounts/42/transactions?"),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    const listCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).startsWith(LIST_URL),
+    );
+    if (!listCall) throw new Error("Missing transactions list request");
+    const url = new URL(String(listCall[0]), "http://localhost");
+    expect(url.searchParams.get("categoryId")).toBe(
+      String(LIST_FILTERS.categoryId),
+    );
+    expect(url.searchParams.get("type")).toBe(LIST_FILTERS.type);
+  });
+
+  it.each([
+    { name: "does not match the response schema", body: { items: [] } },
+    {
+      name: "belongs to a different account",
+      body: transactionsPayload.map((row) => ({
+        ...row,
+        accountId: OTHER_ACCOUNT_ID,
+      })),
+    },
+  ])("keeps cached operations when the response $name", async ({ body }) => {
     seedMe(42);
     let validResponse = true;
     const { calls } = stubFetch({
       authMe: () => Response.json(ME_42),
       list: () =>
-        Response.json(validResponse ? transactionsPayload : { items: [] }),
+        validResponse
+          ? Response.json(transactionsPayload)
+          : Response.json(body, { status: CREATED_STATUS }),
     });
     const { result } = renderHook(() => useTransactions(RANGE), { wrapper });
     await waitFor(() => expect(result.current.transactions).toHaveLength(1));
@@ -227,6 +284,14 @@ describe("useTransactions / useTransactionSummary me-guard", () => {
     expect
       .soft(queryClient.getQueryData(transactionKeys.list(42, RANGE)))
       .toEqual(transactionsPayload);
+    const error = queryClient.getQueryState(
+      transactionKeys.list(42, RANGE),
+    )?.error;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      kind: API_ERROR_KIND.invalidResponse,
+      statusCode: CREATED_STATUS,
+    });
     expect(calls(LIST_URL)).toHaveLength(2);
   });
 });

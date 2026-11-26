@@ -1,5 +1,7 @@
 import type { z } from "zod";
 
+import { API_OPERATION_TRANSACTIONS_LIST } from "@/common/api/api-observation.ts";
+import { useApiRuntime } from "@/common/api/api-runtime-context.tsx";
 import type {
   TransactionDTO,
   TransactionsCategorySummaryParams,
@@ -8,7 +10,6 @@ import type {
 } from "@/common/api/generate/model";
 import {
   transactionsCategorySummary,
-  transactionsList,
   transactionsSummary,
   useTransactionsCategorySummary,
   useTransactionsList,
@@ -23,6 +24,7 @@ import { useCurrentAccountId } from "@/modules/user";
 
 import { useAccountScopedQuery } from "./account-scoped-query.ts";
 import { transactionKeys } from "./transaction-keys.ts";
+import { requestTransactionsList } from "./transactions-list-endpoint.ts";
 
 export type TransactionType = NonNullable<TransactionsListParams["type"]>;
 export type TransactionDateRange = TransactionsListParams;
@@ -105,6 +107,7 @@ export function useTransactionsListQuery(
   extraEnabled = true,
 ) {
   const accountId = useCurrentAccountId();
+  const { transport } = useApiRuntime();
   const scoped = useAccountScopedQuery(
     (id) => transactionKeys.list(id, params),
     extraEnabled,
@@ -113,18 +116,26 @@ export function useTransactionsListQuery(
     query: {
       ...scoped,
       queryFn: async ({ signal }) => {
-        const data = await transactionsList(accountId ?? 1, params, { signal });
-        const validation = TransactionsListResponse.safeParse(data);
-
-        if (!validation.success) {
-          throw new Error("Invalid transactions response");
+        if (accountId == null) {
+          throw new Error(
+            "Cannot load transactions without a selected account",
+          );
         }
 
-        return validation.data.map((transaction) => {
+        const transactions = await requestTransactionsList(
+          transport,
+          accountId,
+          params,
+          signal,
+        );
+        return transactions.map((transaction) => {
           const { description, ...fields } = transaction;
-          return description === undefined ? fields : { ...fields, description };
+          return description === undefined
+            ? fields
+            : { ...fields, description };
         });
       },
+      meta: { operation: API_OPERATION_TRANSACTIONS_LIST },
     },
   });
 }

@@ -6,8 +6,12 @@ import {
   isCancellationError,
   normalizeApiError,
 } from "./api-error.ts";
-import type { ApiObserver, ApiOperation } from "./api-observation.ts";
-import { safeObserve } from "./api-observation.ts";
+import {
+  API_OPERATION_TRANSACTIONS_LIST,
+  type ApiObserver,
+  type ApiOperation,
+  safeObserve,
+} from "./api-observation.ts";
 
 type AppQueryOptions = {
   onQueryError: (error: ApiError) => void;
@@ -64,7 +68,9 @@ export function createAppQueryClient(
 }
 
 function getOperation(value: unknown): ApiOperation {
-  return value === "categoriesList" || value === "authRefresh"
+  return value === "categoriesList" ||
+    value === API_OPERATION_TRANSACTIONS_LIST ||
+    value === "authRefresh"
     ? value
     : "unknown-operation";
 }

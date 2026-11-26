@@ -11,7 +11,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAppQueryClient } from "@/common/api/app-query";
+import { createApiRuntime } from "@/common/api/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import {
   invalidateTransactionsCategorySummary,
@@ -22,7 +23,8 @@ import { switchAccount } from "@/modules/user";
 import { Reports } from "../reports.tsx";
 import type { ReportsSearch } from "../route.ts";
 
-let queryClient: ReturnType<typeof createAppQueryClient>;
+let runtime: ReturnType<typeof createApiRuntime>;
+let queryClient: typeof runtime.queryClient;
 
 vi.mock("@/common/lib/notifications", () => ({
   useNotifications: () => ({ notifications: [], addNotification: vi.fn() }),
@@ -127,14 +129,18 @@ function SearchHarness({ initial = SEARCH }: { initial?: ReportsSearch }) {
 }
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  <ApiRuntimeContext.Provider value={runtime}>
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  </ApiRuntimeContext.Provider>
 );
-let defaults: ReturnType<
-  ReturnType<typeof createAppQueryClient>["getDefaultOptions"]
->;
+let defaults: ReturnType<typeof queryClient.getDefaultOptions>;
 
 beforeEach(() => {
-  queryClient = createAppQueryClient(() => {});
+  runtime = createApiRuntime({
+    fetch: (input, init) => globalThis.fetch(input, init),
+    notifyError: vi.fn(),
+  });
+  queryClient = runtime.queryClient;
   defaults = queryClient.getDefaultOptions();
   queryClient.clear();
   queryClient.setDefaultOptions({
@@ -145,6 +151,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  runtime.dispose();
   queryClient.clear();
   queryClient.setDefaultOptions(defaults);
   vi.unstubAllGlobals();

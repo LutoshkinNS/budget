@@ -19,6 +19,27 @@ import { safeObserve } from "./api-observation.ts";
 declare const __API_BASE_URL__: string;
 
 const BASE_URL = __API_BASE_URL__;
+const HTTP_STATUS = {
+  unauthorized: 401,
+  noContent: 204,
+  resetContent: 205,
+} as const;
+const API_PATH = { authRefresh: "/api/v1/auth/refresh" } as const;
+const API_OPERATION = {
+  authRefresh: "authRefresh",
+  unknown: "unknown-operation",
+} as const;
+const HTTP_OUTCOME = {
+  success: "success",
+  error: "http-error",
+  cancelled: "cancelled",
+  bodyError: "body-error",
+} as const;
+const INVALID_RESPONSE_REASON = {
+  invalidJson: "invalid-json",
+  schemaMismatch: "schema-mismatch",
+} as const;
+const JSON_BODY_KIND = { parsed: "parsed" } as const;
 
 type RefreshState = { promise: Promise<void> | null };
 type RequestAttempt = {
@@ -27,6 +48,12 @@ type RequestAttempt = {
   method: ApiHttpMethod;
   startedAt: number;
 };
+type JsonBodyResult =
+  | { kind: typeof JSON_BODY_KIND.parsed; body: unknown }
+  | { kind: typeof INVALID_RESPONSE_REASON.invalidJson }
+  | { kind: typeof HTTP_OUTCOME.bodyError };
+type InvalidResponseReason =
+  (typeof INVALID_RESPONSE_REASON)[keyof typeof INVALID_RESPONSE_REASON];
 
 export type ApiRequestOptions = Omit<RequestInit, "method"> & {
   method: ApiRequestMethod;
@@ -40,6 +67,11 @@ type RequestCoreOptions = {
 };
 
 type LegacyRequestOptions = {
+  refreshUnauthorized?: boolean;
+};
+
+type RequestDispatchOptions = RequestInit & {
+  operation?: ApiOperation;
   refreshUnauthorized?: boolean;
 };
 
@@ -122,9 +154,9 @@ export function createRequestCore({
 
   async function refreshAccessToken(): Promise<void> {
     const attempt = await fetchResponse(
-      "/api/v1/auth/refresh",
+      API_PATH.authRefresh,
       "POST",
-      "authRefresh",
+      API_OPERATION.authRefresh,
       {},
     );
 
@@ -136,8 +168,8 @@ export function createRequestCore({
     const validation = AuthRefreshResponse.safeParse(body);
     if (!validation.success || !validation.data.success) {
       emitInvalidResponse(
-        "authRefresh",
-        "schema-mismatch",
+        API_OPERATION.authRefresh,
+        INVALID_RESPONSE_REASON.schemaMismatch,
         attempt.response.status,
       );
       throw invalidResponseError(attempt.response.status);
@@ -153,16 +185,26 @@ export function createRequestCore({
 
   async function fetchWithRefresh(
     url: string,
-    options: ApiRequestOptions,
+    options: RequestDispatchOptions,
   ): Promise<RequestAttempt> {
-    const { method, operation, ...requestOptions } = options;
-    let attempt = await fetchResponse(url, method, operation, requestOptions);
+    const {
+      method = "GET",
+      operation = API_OPERATION.unknown,
+      refreshUnauthorized = true,
+      ...requestOptions
+    } = options;
+    const attempt = await fetchResponse(url, method, operation, requestOptions);
 
-    if (attempt.response.status !== 401 || operation === "authRefresh") {
+    if (
+      !refreshUnauthorized ||
+      attempt.response.status !== HTTP_STATUS.unauthorized ||
+      operation === API_OPERATION.authRefresh ||
+      url === API_PATH.authRefresh
+    ) {
       return attempt;
     }
 
-    completeAttempt(attempt, "http-error");
+    completeAttempt(attempt, HTTP_OUTCOME.error);
     try {
       await ensureRefresh();
     } catch (error) {
@@ -175,8 +217,7 @@ export function createRequestCore({
       throw getAbortReason(requestOptions.signal);
     }
 
-    attempt = await fetchResponse(url, method, operation, requestOptions);
-    return attempt;
+    return fetchResponse(url, method, operation, requestOptions);
   }
 
   async function requestValidated<S extends z.ZodType>(
@@ -186,11 +227,11 @@ export function createRequestCore({
   ): Promise<z.output<S>> {
     const attempt = await fetchWithRefresh(url, options);
     if (!attempt.response.ok) throw await createHttpError(attempt);
-    if ([204, 205, 304].includes(attempt.response.status)) {
-      completeAttempt(attempt, "success");
+    if (isVoidSuccessStatus(attempt.response.status)) {
+      completeAttempt(attempt, HTTP_OUTCOME.success);
       emitInvalidResponse(
         options.operation,
-        "schema-mismatch",
+        INVALID_RESPONSE_REASON.schemaMismatch,
         attempt.response.status,
       );
       throw invalidResponseError(attempt.response.status);
@@ -201,7 +242,7 @@ export function createRequestCore({
     if (!validation.success) {
       emitInvalidResponse(
         options.operation,
-        "schema-mismatch",
+        INVALID_RESPONSE_REASON.schemaMismatch,
         attempt.response.status,
       );
       throw invalidResponseError(attempt.response.status);
@@ -209,64 +250,78 @@ export function createRequestCore({
     return validation.data;
   }
 
-  async function parseSuccessJson(attempt: RequestAttempt) {
-    let text: string;
-    try {
-      text = await attempt.response.text();
-    } catch (error) {
-      if (isCancellationError(error)) {
-        completeAttempt(attempt, "cancelled");
-        throw error;
-      }
-      completeAttempt(attempt, "body-error");
-      throw invalidResponseError(attempt.response.status);
-    }
-
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      completeAttempt(attempt, "success");
+  async function requestVoid(
+    url: string,
+    options: ApiRequestOptions,
+  ): Promise<void> {
+    const attempt = await fetchWithRefresh(url, options);
+    if (!attempt.response.ok) throw await createHttpError(attempt);
+    if (!isVoidSuccessStatus(attempt.response.status)) {
+      completeAttempt(attempt, HTTP_OUTCOME.success);
       emitInvalidResponse(
-        attempt.operation,
-        "invalid-json",
+        options.operation,
+        INVALID_RESPONSE_REASON.schemaMismatch,
         attempt.response.status,
       );
       throw invalidResponseError(attempt.response.status);
     }
-
-    completeAttempt(attempt, "success");
-    return body;
+    completeAttempt(attempt, HTTP_OUTCOME.success);
   }
 
-  async function createHttpError(attempt: RequestAttempt): Promise<ApiError> {
+  async function readJsonBody(
+    attempt: RequestAttempt,
+  ): Promise<JsonBodyResult> {
     let text: string;
     try {
       text = await attempt.response.text();
     } catch (error) {
       if (isCancellationError(error)) {
-        completeAttempt(attempt, "cancelled");
+        completeAttempt(attempt, HTTP_OUTCOME.cancelled);
         throw error;
       }
-      completeAttempt(attempt, "body-error");
-      return createApiHttpError(undefined, attempt.response.status);
+      completeAttempt(attempt, HTTP_OUTCOME.bodyError);
+      return { kind: HTTP_OUTCOME.bodyError };
     }
 
-    let body: unknown;
+    let result: JsonBodyResult;
     try {
-      body = JSON.parse(text);
+      const body: unknown = JSON.parse(text);
+      result = { kind: JSON_BODY_KIND.parsed, body };
     } catch {
-      completeAttempt(attempt, "http-error");
-      return createApiHttpError(undefined, attempt.response.status);
+      result = { kind: INVALID_RESPONSE_REASON.invalidJson };
     }
 
-    completeAttempt(attempt, "http-error");
-    return createApiHttpError(body, attempt.response.status);
+    completeAttempt(
+      attempt,
+      attempt.response.ok ? HTTP_OUTCOME.success : HTTP_OUTCOME.error,
+    );
+    return result;
+  }
+
+  async function parseSuccessJson(attempt: RequestAttempt) {
+    const result = await readJsonBody(attempt);
+    if (result.kind === JSON_BODY_KIND.parsed) return result.body;
+    if (result.kind === INVALID_RESPONSE_REASON.invalidJson) {
+      emitInvalidResponse(
+        attempt.operation,
+        INVALID_RESPONSE_REASON.invalidJson,
+        attempt.response.status,
+      );
+    }
+    throw invalidResponseError(attempt.response.status);
+  }
+
+  async function createHttpError(attempt: RequestAttempt): Promise<ApiError> {
+    const result = await readJsonBody(attempt);
+    return createApiHttpError(
+      result.kind === JSON_BODY_KIND.parsed ? result.body : undefined,
+      attempt.response.status,
+    );
   }
 
   function emitInvalidResponse(
     operation: ApiOperation,
-    reason: "invalid-json" | "schema-mismatch",
+    reason: InvalidResponseReason,
     status: number,
   ) {
     safeObserve(observe, {
@@ -286,69 +341,34 @@ export function createRequestCore({
     });
   }
 
-  async function requestLegacyAttempt(
-    url: string,
-    options?: RequestInit,
-    { refreshUnauthorized = true }: LegacyRequestOptions = {},
-  ): Promise<RequestAttempt> {
-    const wireMethod = options?.method ?? "GET";
-    const attempt = await fetchResponse(
-      url,
-      wireMethod,
-      "unknown-operation",
-      options ?? {},
-    );
-
-    if (
-      !refreshUnauthorized ||
-      attempt.response.status !== 401 ||
-      url === "/api/v1/auth/refresh"
-    ) {
-      return attempt;
-    }
-
-    try {
-      await ensureRefresh();
-    } catch (error) {
-      const signal = options?.signal;
-      if (signal?.aborted) throw getAbortReason(signal);
-      throw error;
-    }
-
-    const signal = options?.signal;
-    if (signal?.aborted) throw getAbortReason(signal);
-
-    const retry = await fetchResponse(
-      url,
-      wireMethod,
-      "unknown-operation",
-      options ?? {},
-    );
-    return retry;
-  }
-
-  async function requestLegacyResponse(
-    url: string,
-    options?: RequestInit,
-  ): Promise<Response> {
-    return (await requestLegacyAttempt(url, options)).response;
-  }
-
   async function requestLegacyData(
     url: string,
     options?: RequestInit,
     requestOptions?: LegacyRequestOptions,
   ): Promise<unknown> {
-    const attempt = await requestLegacyAttempt(url, options, requestOptions);
+    const attempt = await fetchWithRefresh(url, {
+      ...options,
+      refreshUnauthorized: requestOptions?.refreshUnauthorized ?? true,
+    });
     if (!attempt.response.ok) throw await createHttpError(attempt);
-    if ([204, 205, 304].includes(attempt.response.status)) {
-      completeAttempt(attempt, "success");
+    if (isVoidSuccessStatus(attempt.response.status)) {
+      completeAttempt(attempt, HTTP_OUTCOME.success);
       return undefined;
     }
     return parseSuccessJson(attempt);
   }
 
-  return { requestLegacyData, requestLegacyResponse, requestValidated };
+  return {
+    requestLegacyData,
+    requestValidated,
+    requestVoid,
+  };
+}
+
+function isVoidSuccessStatus(status: number): boolean {
+  return (
+    status === HTTP_STATUS.noContent || status === HTTP_STATUS.resetContent
+  );
 }
 
 function getAbortReason(signal: AbortSignal): unknown {
