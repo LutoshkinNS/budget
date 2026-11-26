@@ -1,6 +1,9 @@
 import type { z } from "zod";
 
-import { API_OPERATION_TRANSACTIONS_LIST } from "@/common/api/api-observation.ts";
+import {
+  API_OPERATION_TRANSACTIONS_LIST,
+  API_OPERATION_TRANSACTIONS_SUMMARY,
+} from "@/common/api/api-observation.ts";
 import { useApiRuntime } from "@/common/api/api-runtime-context.tsx";
 import type {
   TransactionDTO,
@@ -10,7 +13,6 @@ import type {
 } from "@/common/api/generate/model";
 import {
   transactionsCategorySummary,
-  transactionsSummary,
   useTransactionsCategorySummary,
   useTransactionsList,
   useTransactionsSummary,
@@ -22,9 +24,11 @@ import {
 } from "@/common/api/generate/transactions/transactions.zod.gen.ts";
 import { useCurrentAccountId } from "@/modules/user";
 
+import { transactionKeys } from "../cache/transaction-keys.ts";
+import { requestTransactionsList } from "../endpoints/transactions-list-endpoint.ts";
+import { requestTransactionSummary } from "../endpoints/transactions-summary-endpoint.ts";
+
 import { useAccountScopedQuery } from "./account-scoped-query.ts";
-import { transactionKeys } from "./transaction-keys.ts";
-import { requestTransactionsList } from "./transactions-list-endpoint.ts";
 
 export type TransactionType = NonNullable<TransactionsListParams["type"]>;
 export type TransactionDateRange = TransactionsListParams;
@@ -142,6 +146,7 @@ export function useTransactionsListQuery(
 
 export function useTransactionsSummaryQuery(params: TransactionsSummaryParams) {
   const accountId = useCurrentAccountId();
+  const { transport } = useApiRuntime();
   const scoped = useAccountScopedQuery((id) =>
     transactionKeys.summary(id, params),
   );
@@ -149,17 +154,15 @@ export function useTransactionsSummaryQuery(params: TransactionsSummaryParams) {
     query: {
       ...scoped,
       queryFn: async ({ signal }) => {
-        const data = await transactionsSummary(accountId ?? 1, params, {
-          signal,
-        });
-        const validation = TransactionsSummaryResponse.safeParse(data);
-
-        if (!validation.success) {
-          throw new Error("Invalid transaction summary response");
+        if (accountId == null) {
+          throw new Error(
+            "Cannot load transaction summary without a selected account",
+          );
         }
 
-        return validation.data;
+        return requestTransactionSummary(transport, accountId, params, signal);
       },
+      meta: { operation: API_OPERATION_TRANSACTIONS_SUMMARY },
     },
   });
 }

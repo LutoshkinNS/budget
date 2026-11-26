@@ -7,7 +7,9 @@ import {
   normalizeApiError,
 } from "./api-error.ts";
 import {
+  API_OPERATION_TRANSACTIONS_GET,
   API_OPERATION_TRANSACTIONS_LIST,
+  API_OPERATION_TRANSACTIONS_SUMMARY,
   type ApiObserver,
   type ApiOperation,
   safeObserve,
@@ -70,6 +72,8 @@ export function createAppQueryClient(
 function getOperation(value: unknown): ApiOperation {
   return value === "categoriesList" ||
     value === API_OPERATION_TRANSACTIONS_LIST ||
+    value === API_OPERATION_TRANSACTIONS_GET ||
+    value === API_OPERATION_TRANSACTIONS_SUMMARY ||
     value === "authRefresh"
     ? value
     : "unknown-operation";

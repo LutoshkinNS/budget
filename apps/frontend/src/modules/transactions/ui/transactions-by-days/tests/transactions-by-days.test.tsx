@@ -16,7 +16,7 @@ import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authenti
 import type { TransactionDTO, UserInfoDTO } from "@/common/api/generate/model";
 import { NotificationsContext } from "@/common/lib/notifications/model/use-notifications.ts";
 
-import { transactionKeys } from "../../../model/transaction-keys.ts";
+import { transactionKeys } from "../../../model/cache/transaction-keys.ts";
 import { TransactionsByDays } from "../transactions-by-days.tsx";
 
 const RANGE = {

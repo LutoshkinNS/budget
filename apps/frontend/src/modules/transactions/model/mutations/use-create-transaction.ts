@@ -12,7 +12,7 @@ import {
   invalidateTransactionsCategorySummary,
   invalidateTransactionsList,
   invalidateTransactionSummary,
-} from "./transaction-cache.ts";
+} from "../cache/transaction-cache.ts";
 
 export function useCreateTransaction() {
   const queryClient = useQueryClient();

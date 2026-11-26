@@ -11,7 +11,7 @@ import {
 } from "@/modules/user";
 
 import { parseTransactionAmountInput } from "../../model/amount.ts";
-import { useUpdateTransaction } from "../../model/use-update-transaction.ts";
+import { useUpdateTransaction } from "../../model/mutations/use-update-transaction.ts";
 
 import s from "./edit-transaction-form.module.css";
 

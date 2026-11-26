@@ -1,13 +1,14 @@
-import {
-  transactionsGet,
-  useTransactionsGet,
-} from "@/common/api/generate/transactions/transactions.gen.ts";
+import { API_OPERATION_TRANSACTIONS_GET } from "@/common/api/api-observation.ts";
+import { useApiRuntime } from "@/common/api/api-runtime-context.tsx";
+import { useTransactionsGet } from "@/common/api/generate/transactions/transactions.gen.ts";
 import { TransactionsGetResponse } from "@/common/api/generate/transactions/transactions.zod.gen.ts";
 import { useCurrentAccountId } from "@/modules/user";
 
-import { transactionKeys } from "./transaction-keys.ts";
+import { transactionKeys } from "../cache/transaction-keys.ts";
+import { requestTransactionDetail } from "../endpoints/transaction-detail-endpoint.ts";
 
 export function useTransaction(transactionId: number) {
+  const { transport } = useApiRuntime();
   const accountId = useCurrentAccountId();
   const isValidTransactionId =
     Number.isInteger(transactionId) &&
@@ -24,25 +25,20 @@ export function useTransaction(transactionId: number) {
             queryKey: transactionKeys.detail(accountId, transactionId),
           }),
         enabled: hasAccount && isValidTransactionId,
+        meta: { operation: API_OPERATION_TRANSACTIONS_GET },
         queryFn: async ({ signal }) => {
           if (accountId === undefined || !isValidTransactionId) {
             throw new Error("Transaction query is disabled");
           }
 
-          const data = await transactionsGet(accountId, transactionId, {
+          const data = await requestTransactionDetail(
+            transport,
+            accountId,
+            transactionId,
             signal,
-          });
-          const validation = TransactionsGetResponse.safeParse(data);
+          );
 
-          if (
-            !validation.success ||
-            validation.data.id !== transactionId ||
-            validation.data.accountId !== accountId
-          ) {
-            throw new Error("Invalid transaction response");
-          }
-
-          return { ...validation.data, description: validation.data.description ?? null };
+          return { ...data, description: data.description ?? null };
         },
       },
     },
@@ -68,16 +64,17 @@ export function useTransaction(transactionId: number) {
     ...query,
     data:
       hasValidData && validation.success
-        ? { ...validation.data, description: validation.data.description ?? null }
+        ? {
+            ...validation.data,
+            description: validation.data.description ?? null,
+          }
         : undefined,
     hasAccount,
     hasValidData,
     isLoading: hasAccount && isValidTransactionId && query.isLoading,
     isFetching: hasAccount && isValidTransactionId && query.isFetching,
     isError:
-      hasAccount &&
-      isValidTransactionId &&
-      (query.isError || hasInvalidData),
+      hasAccount && isValidTransactionId && (query.isError || hasInvalidData),
     isForbidden: query.isError && unavailableStatusCode === 403,
     isNotFound: query.isError && unavailableStatusCode === 404,
     isValidTransactionId,

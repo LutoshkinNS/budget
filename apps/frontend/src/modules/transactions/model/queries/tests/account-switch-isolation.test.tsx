@@ -9,7 +9,7 @@ import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authenti
 import { useTransactionsList } from "@/common/api/generate/transactions/transactions.gen.ts";
 import { switchAccount, useCurrentAccountId } from "@/modules/user";
 
-import { transactionKeys } from "../transaction-keys.ts";
+import { transactionKeys } from "../../cache/transaction-keys.ts";
 import { useTransactions } from "../use-transactions.ts";
 
 let runtime: ReturnType<typeof createApiRuntime>;

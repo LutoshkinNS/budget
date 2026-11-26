@@ -31,7 +31,7 @@ vi.mock("@/modules/categories", () => ({
     };
   },
 }));
-vi.mock("../../../model/use-update-transaction.ts", () => ({
+vi.mock("../../../model/mutations/use-update-transaction.ts", () => ({
   useUpdateTransaction: () => ({
     updateTransaction: mocks.updateTransaction,
     isLoading: false,

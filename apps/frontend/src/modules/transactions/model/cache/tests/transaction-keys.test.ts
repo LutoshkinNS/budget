@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { transactionKeys } from "../transaction-keys";
+import { transactionKeys } from "../../cache/transaction-keys";
 
 describe("transactionKeys", () => {
   it("scopes every family under ['account', accountId, 'transactions']", () => {

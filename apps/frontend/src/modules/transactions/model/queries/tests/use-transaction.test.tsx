@@ -3,13 +3,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAppQueryClient } from "@/common/api/app-query";
+import { createApiRuntime } from "@/common/api/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 
-import { transactionKeys } from "../transaction-keys.ts";
+import { transactionKeys } from "../../cache/transaction-keys.ts";
 import { useTransaction } from "../use-transaction.ts";
 
-let queryClient: ReturnType<typeof createAppQueryClient>;
+let runtime: ReturnType<typeof createApiRuntime>;
+let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];
 
 vi.mock(import("@/common/lib/notifications"), () => ({
   useNotifications: () => ({
@@ -29,10 +31,12 @@ const TRANSACTION = {
   date: "2026-10-15T09:00:00.000Z",
 };
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  <ApiRuntimeContext.Provider value={runtime}>
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  </ApiRuntimeContext.Provider>
 );
 let defaults: ReturnType<
-  ReturnType<typeof createAppQueryClient>["getDefaultOptions"]
+  ReturnType<typeof createApiRuntime>["queryClient"]["getDefaultOptions"]
 >;
 function seedMe(hasAccount = true) {
   queryClient.setQueryData(getAuthMeQueryKey(), {
@@ -43,7 +47,11 @@ function seedMe(hasAccount = true) {
   });
 }
 beforeEach(() => {
-  queryClient = createAppQueryClient(() => {});
+  runtime = createApiRuntime({
+    fetch: (input, init) => globalThis.fetch(input, init),
+    notifyError: vi.fn(),
+  });
+  queryClient = runtime.queryClient;
   defaults = queryClient.getDefaultOptions();
   queryClient.clear();
   queryClient.setDefaultOptions({
@@ -54,6 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  runtime.dispose();
   queryClient.clear();
   queryClient.setDefaultOptions(defaults);
   vi.unstubAllGlobals();

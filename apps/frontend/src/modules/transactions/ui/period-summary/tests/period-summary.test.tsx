@@ -1,5 +1,5 @@
 import type { ComponentProps, PropsWithChildren } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -11,11 +11,13 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createApiRuntime } from "@/common/api/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
 import type { UserInfoDTO } from "@/common/api/generate/model";
 import { NotificationsContext } from "@/common/lib/notifications/model/use-notifications.ts";
 
-import { transactionKeys } from "../../../model/transaction-keys.ts";
+import { transactionKeys } from "../../../model/cache/transaction-keys.ts";
 import { PeriodSummary } from "../period-summary.tsx";
 
 const RANGE = {
@@ -66,15 +68,18 @@ class ResponseGate {
   }
 }
 
-let client: QueryClient;
+let runtime: ReturnType<typeof createApiRuntime>;
+let client: ReturnType<typeof createApiRuntime>["queryClient"];
 
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <QueryClientProvider client={client}>
-      <NotificationsContext.Provider value={notificationSink}>
-        {children}
-      </NotificationsContext.Provider>
-    </QueryClientProvider>
+    <ApiRuntimeContext.Provider value={runtime}>
+      <QueryClientProvider client={client}>
+        <NotificationsContext.Provider value={notificationSink}>
+          {children}
+        </NotificationsContext.Provider>
+      </QueryClientProvider>
+    </ApiRuntimeContext.Provider>
   );
 }
 
@@ -95,14 +100,22 @@ function stubHttp(summary: (url: URL) => Response | Promise<Response>) {
 }
 
 beforeEach(() => {
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+  runtime = createApiRuntime({
+    fetch: (input, init) => globalThis.fetch(input, init),
+    notifyError: vi.fn(),
+  });
+  client = runtime.queryClient;
+  const defaults = client.getDefaultOptions();
+  client.setDefaultOptions({
+    ...defaults,
+    queries: { ...defaults.queries, retry: false, staleTime: 60_000 },
   });
   client.setQueryData(getAuthMeQueryKey(), ME);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   cleanup();
+  runtime.dispose();
   client.clear();
   vi.unstubAllGlobals();
 });

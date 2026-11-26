@@ -7,8 +7,8 @@ import { CategoryPicker } from "@/modules/category-selection";
 import { useCurrentAccountId, useMe } from "@/modules/user";
 
 import { parseTransactionAmountInput } from "../../model/amount.ts";
-import { useCreateTransaction } from "../../model/use-create-transaction.ts";
-import type { TransactionType } from "../../model/use-transactions.ts";
+import { useCreateTransaction } from "../../model/mutations/use-create-transaction.ts";
+import type { TransactionType } from "../../model/queries/use-transactions.ts";
 
 import s from "./create-transaction.module.css";
 

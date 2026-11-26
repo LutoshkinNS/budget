@@ -9,7 +9,7 @@ import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { getSessionContext } from "@/modules/user";
 
-import { transactionKeys } from "../transaction-keys.ts";
+import { transactionKeys } from "../../cache/transaction-keys.ts";
 import { useTransaction } from "../use-transaction.ts";
 import {
   useTransactions,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/common/api/app-query";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
-import { transactionKeys } from "@/modules/transactions/model/transaction-keys";
+import { transactionKeys } from "@/modules/transactions/model/cache/transaction-keys";
 
 import { useCreateTransaction } from "../use-create-transaction.ts";
 

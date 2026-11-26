@@ -8,8 +8,8 @@ import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { useCategories } from "@/modules/categories";
 
+import { useTransactions } from "../../queries/use-transactions.ts";
 import { useCreateTransaction } from "../use-create-transaction.ts";
-import { useTransactions } from "../use-transactions.ts";
 
 let runtime: ReturnType<typeof createApiRuntime>;
 let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];

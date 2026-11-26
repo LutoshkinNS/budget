@@ -10,7 +10,7 @@ import type {
   TransactionsListParams,
 } from "@/common/api/generate/model";
 
-import { transactionKeys } from "../transaction-keys.ts";
+import { transactionKeys } from "../../cache/transaction-keys.ts";
 import { useCreateTransaction } from "../use-create-transaction.ts";
 import { useDeleteTransaction } from "../use-delete-transaction.ts";
 import { useUpdateTransaction } from "../use-update-transaction.ts";
