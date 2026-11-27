@@ -1,5 +1,7 @@
-import { BusinessErrorCodeDTO as BUSINESS_ERROR_CODE } from "./generate/model/businessErrorCodeDTO.ts";
-import type { BusinessErrorCodeDTO } from "./generate/model/index.gen.ts";
+import {
+  BusinessErrorCodeDTO as BUSINESS_ERROR_CODE,
+  type BusinessErrorCodeDTO,
+} from "./generate/model/index.ts";
 
 export const API_ERROR_KIND = {
   http: "http",

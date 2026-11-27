@@ -24,7 +24,7 @@ const syncModelImportProxies = () => {
   const generatedModelNames = new Set(
     generatedModelFiles.map((fileName) => fileName.replace(/\.gen\.ts$/, "")),
   );
-  const proxyModelNames = new Set<string>();
+  const proxyModelNames = new Set<string>(["businessErrorCodeDTO"]);
   const importPattern = /from ["']\.\/([^"']+)["'];/g;
   const proxyFiles = readdirSync(modelDir).filter(
     (fileName) => fileName.endsWith(".ts") && !fileName.endsWith(".gen.ts"),
@@ -50,17 +50,28 @@ const syncModelImportProxies = () => {
   for (const fileName of proxyFiles) {
     const modelName = fileName.replace(/\.ts$/, "");
 
-    if (!generatedModelNames.has(modelName)) {
+    if (modelName !== "index" && !proxyModelNames.has(modelName)) {
       unlinkSync(join(modelDir, fileName));
     }
   }
 
-  const modelIndexName = "index";
-  if (generatedModelNames.has(modelIndexName)) {
-    proxyModelNames.add(modelIndexName);
+  const modelIndexPath = join(modelDir, "index.ts");
+  const modelIndexSource = `${[...generatedModelNames]
+    .filter((modelName) => modelName !== "index")
+    .sort()
+    .map((modelName) => `export * from "./${modelName}.gen.ts";`)
+    .join("\n")}\n`;
+
+  if (
+    !existsSync(modelIndexPath) ||
+    readFileSync(modelIndexPath, "utf8") !== modelIndexSource
+  ) {
+    writeFileSync(modelIndexPath, modelIndexSource);
   }
 
   for (const modelName of [...proxyModelNames].sort()) {
+    if (modelName === "index") continue;
+
     const proxyPath = join(modelDir, `${modelName}.ts`);
     const proxySource = `export * from "./${modelName}.gen.ts";\n`;
 
@@ -89,7 +100,7 @@ export default defineConfig({
       fileExtension: ".gen.ts",
       client: "react-query",
       mock: false,
-      prettier: true,
+      formatter: "prettier",
       propertySortOrder: "Alphabetical",
       override: {
         mutator: {
@@ -120,7 +131,7 @@ export default defineConfig({
       client: "zod",
       target: "src/common/api/generate",
       fileExtension: ".zod.gen.ts",
-      prettier: true,
+      formatter: "prettier",
     },
   },
 });
