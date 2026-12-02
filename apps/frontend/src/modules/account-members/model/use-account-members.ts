@@ -1,29 +1,23 @@
-import {
-  accountsListMembers,
-  useAccountsListMembers,
-} from "@/common/api/generate/accounts/accounts.gen.ts";
-import { AccountsListMembersResponse } from "@/common/api/generate/accounts/accounts.zod.gen.ts";
+import { z } from "zod";
+
+import { useAccountsListMembers } from "@/common/api/generate/accounts/accounts.gen.ts";
+import { AccountMemberDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useCurrentAccountId } from "@/modules/user";
 
 import { memberKeys } from "./member-keys.ts";
 
 export function useAccountMembers() {
   const accountId = useCurrentAccountId();
+  const { transport } = useApiRuntime();
   // Placeholder безопасен при отключённом запросе.
   const query = useAccountsListMembers(accountId ?? 1, {
     query: {
       // exactOptionalPropertyTypes запрещает queryKey: undefined.
       ...(accountId !== undefined && { queryKey: memberKeys.all(accountId) }),
       enabled: accountId != null,
-      queryFn: async ({ signal }) => {
-        const data = await accountsListMembers(accountId ?? 1, { signal });
-        const validation = AccountsListMembersResponse.safeParse(data);
-
-        if (!validation.success) {
-          throw new Error("Invalid account members response");
-        }
-
-        return validation.data.map((member) => ({
+      select: (data) =>
+        data.map((member) => ({
           userId: member.userId,
           ...(member.firstName !== undefined
             ? { firstName: member.firstName }
@@ -31,13 +25,16 @@ export function useAccountMembers() {
           ...(member.photoUrl !== undefined
             ? { photoUrl: member.photoUrl }
             : {}),
-        }));
-      },
+        })),
+    },
+    request: {
+      transport,
+      precondition: () => accountId != null,
     },
   });
   const { data, isError } = query;
 
-  const validation = AccountsListMembersResponse.safeParse(data);
+  const validation = z.array(AccountMemberDTO).safeParse(data);
   const hasValidData = data !== undefined && validation.success;
   const hasInvalidData = data !== undefined && !validation.success;
 

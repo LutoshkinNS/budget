@@ -5,7 +5,8 @@ import {
   getAuthMeQueryKey,
   useAuthLogout,
 } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { AuthLogoutResponse } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
+import { SuccessResponseDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken } from "@/modules/user";
 
 export type LogoutResult =
@@ -23,12 +24,14 @@ function asError(value: unknown): Error {
 
 export function useLogout() {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
   const lockRef = useRef(false);
   const ownerRef = useRef<{ active: boolean } | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const mutation = useAuthLogout({
+    request: { transport },
     mutation: {
       retry: false,
       meta: { localFeedback: true },
@@ -58,7 +61,7 @@ export function useLogout() {
 
       const response = await mutation.mutateAsync();
       if (!session.isCurrent(token)) return { status: "obsolete" };
-      const validation = AuthLogoutResponse.safeParse(response);
+      const validation = SuccessResponseDTO.safeParse(response);
       if (!validation.success || !validation.data.success) {
         throw new Error("Некорректный ответ сервера выхода");
       }

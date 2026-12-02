@@ -1,8 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { AuthMeResponse } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
-import type { UserInfoDTO } from "@/common/api/generate/model";
+import { UserInfoDTO } from "@/common/api/generate/model";
 
 export type SessionPhase =
   | "unresolved"
@@ -42,7 +41,7 @@ const contexts = new WeakMap<QueryClient, SessionContext>();
 
 function readValidMe(queryClient: QueryClient): UserInfoDTO | undefined {
   const value: unknown = queryClient.getQueryData(getAuthMeQueryKey());
-  const result = AuthMeResponse.safeParse(value);
+  const result = UserInfoDTO.safeParse(value);
   return result.success ? result.data : undefined;
 }
 
@@ -91,15 +90,23 @@ export function getSessionContext(queryClient: QueryClient): SessionContext {
     subscribe(listener) {
       bindCachedActor();
       listeners.add(listener);
-      const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
-        if (!pristine) return;
-        const queryKey: QueryKey | undefined = event.query?.queryKey;
-        if (JSON.stringify(queryKey) !== JSON.stringify(getAuthMeQueryKey())) {
-          return;
-        }
-        const me = readValidMe(queryClient);
-        if (me) context.apply(currentToken, { type: "me-valid", actorId: me.userId });
-      });
+      const unsubscribeCache = queryClient
+        .getQueryCache()
+        .subscribe((event) => {
+          if (!pristine) return;
+          const queryKey: QueryKey | undefined = event.query?.queryKey;
+          if (
+            JSON.stringify(queryKey) !== JSON.stringify(getAuthMeQueryKey())
+          ) {
+            return;
+          }
+          const me = readValidMe(queryClient);
+          if (me)
+            context.apply(currentToken, {
+              type: "me-valid",
+              actorId: me.userId,
+            });
+        });
       return () => {
         listeners.delete(listener);
         unsubscribeCache();
@@ -193,13 +200,13 @@ export function getSessionContext(queryClient: QueryClient): SessionContext {
             currentToken.revision + 1,
           );
         case "logout-failure":
-          if (snapshot.phase !== "logout-pending" || snapshot.actorId === null) {
+          if (
+            snapshot.phase !== "logout-pending" ||
+            snapshot.actorId === null
+          ) {
             return null;
           }
-          return publish(
-            snapshot.actorId,
-            "authenticated",
-          );
+          return publish(snapshot.actorId, "authenticated");
       }
     },
     isCurrent: (token) => token === currentToken,

@@ -4,14 +4,33 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { CategoryTransactionSummaryDTO } from "./categoryTransactionSummaryDTO.gen";
+import * as zod from "zod";
 
-export interface CategorySummaryDTO {
-  categories: CategoryTransactionSummaryDTO[];
-  changePercent: number | null;
-  previousTotalAmount: number;
-  totalAmount: number;
-  /** @minimum 0 */
-  transactionCount: number;
-  [key: string]: unknown;
-}
+export const categorySummaryDTOTransactionCountMin = 0;
+
+export const categorySummaryDTOCategoriesItemCategoryIdMin = 1;
+
+export const categorySummaryDTOCategoriesItemTransactionCountMin = 0;
+
+export const CategorySummaryDTO = zod.object({
+  totalAmount: zod.number(),
+  previousTotalAmount: zod.number(),
+  changePercent: zod.union([zod.number(), zod.null()]),
+  transactionCount: zod.int().min(categorySummaryDTOTransactionCountMin),
+  categories: zod.array(
+    zod.object({
+      categoryId: zod.int().min(categorySummaryDTOCategoriesItemCategoryIdMin),
+      categoryName: zod.string(),
+      amount: zod.number(),
+      percentage: zod.number(),
+      previousAmount: zod.number(),
+      changePercent: zod.union([zod.number(), zod.null()]),
+      transactionCount: zod
+        .int()
+        .min(categorySummaryDTOCategoriesItemTransactionCountMin),
+    }),
+  ),
+});
+
+export type CategorySummaryDTO = zod.input<typeof CategorySummaryDTO>;
+export type CategorySummaryDTOOutput = zod.output<typeof CategorySummaryDTO>;

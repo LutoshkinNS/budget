@@ -1,10 +1,10 @@
 import type { PropsWithChildren } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/common/api/app-query";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 import { transactionKeys } from "@/modules/transactions/model/cache/transaction-keys";
 
 import { useCreateTransaction } from "../use-create-transaction.ts";
@@ -43,9 +43,23 @@ it("keeps each concurrent mutation's original account scope", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(
-      () =>
+      (input: RequestInfo | URL) =>
         new Promise<Response>((resolve) => {
-          pending.push(() => resolve(Response.json({ id: 1 })));
+          const url = new URL(String(input), "http://localhost");
+          const accountId = Number(url.pathname.split("/")[4]);
+          pending.push(() =>
+            resolve(
+              Response.json({
+                id: 1,
+                accountId,
+                amount: DATA.amount,
+                categoryId: DATA.categoryId,
+                userId: 1,
+                type: DATA.type,
+                date: "2026-10-01T00:00:00.000Z",
+              }),
+            ),
+          );
         }),
     ),
   );

@@ -100,9 +100,10 @@ function getCategoryUpdateErrorMessage(error: unknown): string {
     return "Не удалось сохранить категорию. Попробуйте ещё раз.";
   }
 
-  if (error.code === BusinessErrorCodeDTO.CATEGORY_ALREADY_EXISTS) {
+  if (error.code === BusinessErrorCodeDTO.enum.CATEGORY_ALREADY_EXISTS) {
     return "Категория с таким названием уже существует";
   }
 
   return error.message;
 }
+

@@ -4,12 +4,19 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { TransactionsCategorySummaryType } from "./transactionsCategorySummaryType.gen";
+import * as zod from "zod";
 
-export type TransactionsCategorySummaryParams = {
-  from: string;
-  to: string;
-  compareFrom: string;
-  compareTo: string;
-  type?: TransactionsCategorySummaryType;
-};
+export const TransactionsCategorySummaryParams = zod.object({
+  from: zod.iso.datetime({ offset: true }),
+  to: zod.iso.datetime({ offset: true }),
+  compareFrom: zod.iso.datetime({ offset: true }),
+  compareTo: zod.iso.datetime({ offset: true }),
+  type: zod.enum(["income", "expense"]).optional(),
+});
+
+export type TransactionsCategorySummaryParams = zod.input<
+  typeof TransactionsCategorySummaryParams
+>;
+export type TransactionsCategorySummaryParamsOutput = zod.output<
+  typeof TransactionsCategorySummaryParams
+>;

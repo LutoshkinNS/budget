@@ -1,5 +1,5 @@
 import { z } from "zod";
 
-import { AuthLoginBody } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
+import { LoginRequestDTO } from "@/common/api/generate/model";
 
-export type LoginData = z.infer<typeof AuthLoginBody>;
+export type LoginData = z.input<typeof LoginRequestDTO>;

@@ -21,21 +21,20 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
+import { SuccessResponseDTO, UserInfoDTO } from "../model";
 import type {
   AuthClientEventDTO,
   InternalServerErrorDTO,
   LoginRequestDTO,
   NotFoundErrorDTO,
   PayloadTooLargeErrorDTO,
-  SuccessResponseDTO,
   TooManyRequestsErrorDTO,
   UnauthorizedErrorDTO,
   UnsupportedMediaTypeErrorDTO,
-  UserInfoDTO,
   ValidationErrorDTO,
 } from "../model";
 
-import { fetcher } from "../../fetcher";
+import { schemaFetcher } from "../../orval/orval-fetcher";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -101,9 +100,9 @@ export const getAuthClientEventUrl = () => {
 
 export const authClientEvent = async (
   authClientEventDTO: AuthClientEventDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SuccessResponseDTO> => {
-  return fetcher<SuccessResponseDTO>(getAuthClientEventUrl(), {
+  return schemaFetcher<SuccessResponseDTO>(getAuthClientEventUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders(
@@ -111,6 +110,7 @@ export const authClientEvent = async (
       options?.headers,
     ),
     body: JSON.stringify(authClientEventDTO),
+    schema: SuccessResponseDTO,
   });
 };
 
@@ -131,7 +131,7 @@ export const getAuthClientEventMutationOptions = <
     AuthClientEventMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof authClientEvent>>,
   TError,
@@ -187,7 +187,7 @@ export const useAuthClientEvent = <
       AuthClientEventMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -204,9 +204,9 @@ export const getAuthLoginUrl = () => {
 
 export const authLogin = async (
   loginRequestDTO: LoginRequestDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SuccessResponseDTO> => {
-  return fetcher<SuccessResponseDTO>(getAuthLoginUrl(), {
+  return schemaFetcher<SuccessResponseDTO>(getAuthLoginUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders(
@@ -214,6 +214,7 @@ export const authLogin = async (
       options?.headers,
     ),
     body: JSON.stringify(loginRequestDTO),
+    schema: SuccessResponseDTO,
   });
 };
 
@@ -236,7 +237,7 @@ export const getAuthLoginMutationOptions = <
     AuthLoginMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof authLogin>>,
   TError,
@@ -296,7 +297,7 @@ export const useAuthLogin = <
       AuthLoginMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -312,11 +313,13 @@ export const getAuthLogoutUrl = () => {
 };
 
 export const authLogout = async (
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SuccessResponseDTO> => {
-  return fetcher<SuccessResponseDTO>(getAuthLogoutUrl(), {
+  return schemaFetcher<SuccessResponseDTO>(getAuthLogoutUrl(), {
     ...options,
     method: "POST",
+
+    schema: SuccessResponseDTO,
   });
 };
 
@@ -338,7 +341,7 @@ export const getAuthLogoutMutationOptions = <
     void,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof authLogout>>,
   TError,
@@ -393,7 +396,7 @@ export const useAuthLogout = <
       void,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -409,11 +412,13 @@ export const getAuthMeUrl = () => {
 };
 
 export const authMe = async (
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<UserInfoDTO> => {
-  return fetcher<UserInfoDTO>(getAuthMeUrl(), {
+  return schemaFetcher<UserInfoDTO>(getAuthMeUrl(), {
     ...options,
     method: "GET",
+
+    schema: UserInfoDTO,
   });
 };
 
@@ -432,7 +437,7 @@ export const getAuthMeQueryOptions = <
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof authMe>>, TError, TData>
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
@@ -476,7 +481,7 @@ export function useAuthMe<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -502,7 +507,7 @@ export function useAuthMe<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -520,7 +525,7 @@ export function useAuthMe<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof authMe>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -538,7 +543,7 @@ export function useAuthMe<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof authMe>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -574,11 +579,13 @@ export const getAuthRefreshUrl = () => {
 };
 
 export const authRefresh = async (
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SuccessResponseDTO> => {
-  return fetcher<SuccessResponseDTO>(getAuthRefreshUrl(), {
+  return schemaFetcher<SuccessResponseDTO>(getAuthRefreshUrl(), {
     ...options,
     method: "POST",
+
+    schema: SuccessResponseDTO,
   });
 };
 
@@ -600,7 +607,7 @@ export const getAuthRefreshMutationOptions = <
     void,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof authRefresh>>,
   TError,
@@ -655,7 +662,7 @@ export const useAuthRefresh = <
       void,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<

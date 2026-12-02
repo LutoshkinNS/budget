@@ -4,10 +4,28 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type TooManyRequestsErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const tooManyRequestsErrorDTOTwoMessageDefault = `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0443 \u043F\u043E\u0437\u0436\u0435.`;
+export const tooManyRequestsErrorDTOTwoStatusCodeDefault = 429;
+export const TooManyRequestsErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(tooManyRequestsErrorDTOTwoMessageDefault),
+      statusCode: zod
+        .number()
+        .default(tooManyRequestsErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type TooManyRequestsErrorDTO = zod.input<typeof TooManyRequestsErrorDTO>;
+export type TooManyRequestsErrorDTOOutput = zod.output<
+  typeof TooManyRequestsErrorDTO
+>;

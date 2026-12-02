@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 
+import { accountKeys } from "@/common/api/cache/account-query-keys";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { AuthMeResponse } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
-import type { UserInfoDTO } from "@/common/api/generate/model";
-import { accountKeys } from "@/common/api/query-keys";
+import { UserInfoDTO } from "@/common/api/generate/model";
 
 import { getSessionContext } from "./session-context.ts";
 import { useMe } from "./use-me.ts";
@@ -66,7 +65,7 @@ function readMeAccounts(
 
 function readAdmittedMe(queryClient: QueryClient): UserInfoDTO | undefined {
   const me: unknown = queryClient.getQueryData(getAuthMeQueryKey());
-  const validation = AuthMeResponse.safeParse(me);
+  const validation = UserInfoDTO.safeParse(me);
   return validation.success ? validation.data : undefined;
 }
 

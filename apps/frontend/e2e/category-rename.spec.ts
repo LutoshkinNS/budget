@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
-import { TransactionsGetResponse } from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
 
@@ -39,12 +38,15 @@ for (const colorScheme of ["light", "dark"] as const) {
         },
       );
       expect(response.ok()).toBeTruthy();
-      const category = CategoriesCreateResponse.parse(await response.json());
+      const category = CategoryDTO.parse(await response.json());
       expect(
         (
-          await page.request.post(backend.url + "/api/v1/accounts/1/categories", {
-            data: { name: occupied, type },
-          })
+          await page.request.post(
+            backend.url + "/api/v1/accounts/1/categories",
+            {
+              data: { name: occupied, type },
+            },
+          )
         ).ok(),
       ).toBeTruthy();
       const created = await page.request.post(
@@ -60,7 +62,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         },
       );
       expect(created.ok()).toBeTruthy();
-      const transaction = TransactionsGetResponse.parse(await created.json());
+      const transaction = TransactionDTO.parse(await created.json());
 
       // Сначала загружаем отчёт, чтобы проверить обновление уже закэшированного имени.
       await page.goto(`/reports?type=${type}`);
@@ -119,16 +121,17 @@ for (const colorScheme of ["light", "dark"] as const) {
         backend.url + "/api/v1/accounts/1/categories/" + category.id,
       );
       expect(storedResponse.ok()).toBeTruthy();
-      expect(
-        CategoriesCreateResponse.parse(await storedResponse.json()),
-      ).toEqual({ ...category, name: renamed });
+      expect(CategoryDTO.parse(await storedResponse.json())).toEqual({
+        ...category,
+        name: renamed,
+      });
       const operationResponse = await page.request.get(
         backend.url + "/api/v1/accounts/1/transactions/" + transaction.id,
       );
       expect(operationResponse.ok()).toBeTruthy();
-      expect(
-        TransactionsGetResponse.parse(await operationResponse.json()),
-      ).toEqual(transaction);
+      expect(TransactionDTO.parse(await operationResponse.json())).toEqual(
+        transaction,
+      );
 
       await page.getByRole("link", { name: "Отчёты", exact: true }).click();
       if (type === "income")

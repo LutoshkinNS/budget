@@ -1,32 +1,21 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
-import type {
-  ApiObservation,
-  ApiObserver,
-  ApiRequestMethod,
-} from "../api-observation";
-import { createApiRuntime } from "../api-runtime";
-import { fetcher } from "../fetcher";
-import { AuthRefreshResponse } from "../generate/authentication/authentication.zod.gen";
-import { CategoriesListResponse } from "../generate/categories/categories.zod.gen";
+import { createApiTransport } from "../api-transport";
+import { CategoryDTO, SuccessResponseDTO } from "../generate/model";
 
 import { deferred } from "./deferred";
 
-const MODE = { legacy: "legacy", validated: "validated" } as const;
+const categoriesListResponseSchema = z.array(CategoryDTO);
+
 const PATH = {
   resource: "/api/v1/accounts/42/categories",
   refresh: "/api/v1/auth/refresh",
   login: "/api/v1/auth/dev-login",
 } as const;
 const METHOD = { get: "GET", post: "POST" } as const;
-const STATUS = { ok: 200, unauthorized: 401 } as const;
-const HTTP_EVENT = "http-completed";
-const HTTP_OUTCOME = { success: "success", error: "http-error" } as const;
+const STATUS = { unauthorized: 401 } as const;
 const CREDENTIALS = "include";
-const OPERATION = {
-  resource: "categoriesList",
-  refresh: "authRefresh",
-} as const;
 const FAILURE = {
   validation: {
     message: "Некорректные параметры запроса.",
@@ -37,51 +26,22 @@ const FAILURE = {
     statusCode: 401,
   },
 } as const;
-const runtimes: ReturnType<typeof createApiRuntime>[] = [];
-type TestRequestOptions = Omit<RequestInit, "method"> & {
-  method?: ApiRequestMethod;
-};
-
-afterEach(() => {
-  runtimes.splice(0).forEach((runtime) => runtime.dispose());
-  vi.unstubAllGlobals();
-});
 
 function getPath(input: Parameters<typeof fetch>[0]) {
   return input instanceof Request ? input.url : input.toString();
 }
 
-function mount(
-  mode: (typeof MODE)[keyof typeof MODE],
-  fetchImpl: typeof fetch,
-  observe?: ApiObserver,
-) {
-  if (mode === MODE.legacy) {
-    vi.stubGlobal("fetch", fetchImpl);
-    return (path: string = PATH.resource, options?: TestRequestOptions) =>
-      fetcher(path, {
-        ...options,
-        method:
-          options?.method ?? (path === PATH.refresh ? METHOD.post : METHOD.get),
-      });
-  }
-  const runtime = createApiRuntime({
-    fetch: fetchImpl,
-    notifyError: vi.fn(),
-    ...(observe && { observe }),
-  });
-  runtimes.push(runtime);
-  return (path: string = PATH.resource, options?: TestRequestOptions) =>
-    runtime.transport.requestValidated(
+function mount(fetchImpl: typeof fetch) {
+  const transport = createApiTransport(fetchImpl);
+  return (path: string = PATH.resource, options?: RequestInit) =>
+    transport.requestValidated(
       path,
       {
         ...options,
         method:
           options?.method ?? (path === PATH.refresh ? METHOD.post : METHOD.get),
-        operation:
-          path === PATH.refresh ? OPERATION.refresh : OPERATION.resource,
       },
-      path === PATH.refresh ? AuthRefreshResponse : CategoriesListResponse,
+      path === PATH.refresh ? SuccessResponseDTO : categoriesListResponseSchema,
     );
 }
 
@@ -92,17 +52,14 @@ function failure(status: 400 | 401) {
   );
 }
 
-describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
+describe("transport refresh/replay", () => {
   it("preserves the original request through the single replay", async () => {
-    const events: ApiObservation[] = [];
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(failure(STATUS.unauthorized))
       .mockResolvedValueOnce(Response.json({ success: true }))
       .mockResolvedValueOnce(Response.json([]));
-    const request = mount(mode, fetchMock, (event) => {
-      events.push(event);
-    });
+    const request = mount(fetchMock);
     const controller = new AbortController();
     const url = `${PATH.resource}?type=expense`;
     const options = {
@@ -118,32 +75,11 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
       [PATH.refresh, { method: METHOD.post, credentials: CREDENTIALS }],
       expected,
     ]);
-    if (mode === MODE.validated) {
-      expect(events).toEqual([
-        expect.objectContaining({
-          event: HTTP_EVENT,
-          status: STATUS.unauthorized,
-          outcome: HTTP_OUTCOME.error,
-        }),
-        expect.objectContaining({
-          event: HTTP_EVENT,
-          status: STATUS.ok,
-          outcome: HTTP_OUTCOME.success,
-          operation: OPERATION.refresh,
-        }),
-        expect.objectContaining({
-          event: HTTP_EVENT,
-          status: STATUS.ok,
-          outcome: HTTP_OUTCOME.success,
-          operation: OPERATION.resource,
-        }),
-      ]);
-    }
   });
 
   it("does not refresh or replay a malformed400 request", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => failure(400));
-    const request = mount(mode, fetchMock);
+    const request = mount(fetchMock);
     await expect(request()).rejects.toMatchObject(FAILURE.validation);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       PATH.resource,
@@ -165,7 +101,7 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
       resourceCalls += 1;
       return resourceCalls <= 2 ? failure(401) : Response.json([]);
     });
-    const request = mount(mode, fetchMock);
+    const request = mount(fetchMock);
     const first = request();
     const second = request();
     const completed = Promise.all([first, second]);
@@ -181,10 +117,45 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
       expect(options?.credentials).toBe("include");
   });
 
+  it("keeps pending refreshes isolated between transport instances", async () => {
+    const firstRefresh = deferred<Response>();
+    const secondRefresh = deferred<Response>();
+    const requests = new Map<string, number>();
+    let refreshCalls = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const path = getPath(input);
+      if (path === PATH.refresh) {
+        refreshCalls += 1;
+        return refreshCalls === 1
+          ? firstRefresh.promise
+          : secondRefresh.promise;
+      }
+      const count = (requests.get(path) ?? 0) + 1;
+      requests.set(path, count);
+      return count === 1 ? failure(401) : Response.json([]);
+    });
+    const firstUrl = `${PATH.resource}?root=first`;
+    const secondUrl = `${PATH.resource}?root=second`;
+    const first = mount(fetchMock)(firstUrl);
+    await vi.waitFor(() => expect(refreshCalls).toBe(1));
+    const second = mount(fetchMock)(secondUrl);
+    await vi.waitFor(() => expect(refreshCalls).toBe(2));
+
+    firstRefresh.resolve(Response.json({ success: true }));
+    await expect(first).resolves.toEqual([]);
+    expect(requests.get(firstUrl)).toBe(2);
+    expect(requests.get(secondUrl)).toBe(1);
+
+    secondRefresh.resolve(Response.json({ success: true }));
+    await expect(second).resolves.toEqual([]);
+    expect(requests.get(secondUrl)).toBe(2);
+    expect(refreshCalls).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
   it("does not start another refresh when the single replay is still401", async () => {
     const paths: string[] = [];
     const request = mount(
-      mode,
       vi.fn<typeof fetch>(async (input) => {
         const path = getPath(input);
         paths.push(path);
@@ -202,7 +173,6 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
     async (status) => {
       const paths: string[] = [];
       const request = mount(
-        mode,
         vi.fn<typeof fetch>(async (input) => {
           const path = getPath(input);
           paths.push(path);
@@ -218,7 +188,7 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
     "does not recursively refresh a direct refresh%s request",
     async (status) => {
       const fetchMock = vi.fn<typeof fetch>(async () => failure(status));
-      const request = mount(mode, fetchMock);
+      const request = mount(fetchMock);
       await expect(request(PATH.refresh)).rejects.toMatchObject({
         statusCode: status,
       });
@@ -235,7 +205,6 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
     const controller = new AbortController();
     let resourceCalls = 0;
     const request = mount(
-      mode,
       vi.fn<typeof fetch>(async (input) => {
         if (getPath(input) === PATH.refresh) {
           refreshEntered.resolve();
@@ -258,16 +227,16 @@ describe.each(Object.values(MODE))("%s transport refresh/replay", (mode) => {
   });
 });
 
-it("keeps a login401 terminal when legacy refresh is disabled", async () => {
+it("keeps a login401 terminal when refresh is disabled", async () => {
   const fetchMock = vi.fn<typeof fetch>(async () =>
     failure(STATUS.unauthorized),
   );
-  vi.stubGlobal("fetch", fetchMock);
+  const transport = createApiTransport(fetchMock);
   await expect(
-    fetcher(
+    transport.requestValidated(
       PATH.login,
-      { method: METHOD.post },
-      { refreshUnauthorized: false },
+      { method: METHOD.post, refreshUnauthorized: false },
+      SuccessResponseDTO,
     ),
   ).rejects.toMatchObject(FAILURE.unauthorized);
   expect(fetchMock).toHaveBeenCalledExactlyOnceWith(PATH.login, {

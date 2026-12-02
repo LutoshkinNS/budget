@@ -4,9 +4,9 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_ERROR_KIND, ApiError } from "@/common/api/api-error";
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 
 import { categoryKeys } from "../category-keys.ts";
 import { useCategories } from "../use-categories.ts";

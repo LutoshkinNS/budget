@@ -95,7 +95,10 @@ export default defineConfig({
     output: {
       mode: "tags-split",
       target: "src/common/api/generate",
-      schemas: "src/common/api/generate/model",
+      schemas: {
+        path: "src/common/api/generate/model",
+        type: "zod",
+      },
       clean: true,
       fileExtension: ".gen.ts",
       client: "react-query",
@@ -104,8 +107,29 @@ export default defineConfig({
       propertySortOrder: "Alphabetical",
       override: {
         mutator: {
-          path: "./src/common/api/fetcher.ts",
-          name: "fetcher",
+          path: "./src/common/api/orval/orval-fetcher.ts",
+          name: "schemaFetcher",
+        },
+        includeSchemaInArguments: true,
+        operations: {
+          Categories_delete: {
+            mutator: {
+              path: "./src/common/api/orval/orval-fetcher.ts",
+              name: "voidFetcher",
+            },
+          },
+          CategorySubcategories_delete: {
+            mutator: {
+              path: "./src/common/api/orval/orval-fetcher.ts",
+              name: "voidFetcher",
+            },
+          },
+          Transactions_delete: {
+            mutator: {
+              path: "./src/common/api/orval/orval-fetcher.ts",
+              name: "voidFetcher",
+            },
+          },
         },
         query: {
           useInvalidate: true,
@@ -117,21 +141,40 @@ export default defineConfig({
             suffix: "DTO",
           },
         },
-        enumGenerationType: "const",
         fetch: {
           includeHttpResponseReturnType: false,
+          runtimeValidation: true,
         },
       },
     },
   },
   budgetZod: {
-    input: openapiPath,
+    input: {
+      target: openapiPath,
+      filters: {
+        mode: "include",
+        operationIds: ["Categories_delete"],
+        includeUnreferencedSchemas: false,
+      },
+    },
     output: {
       mode: "tags-split",
       client: "zod",
-      target: "src/common/api/generate",
+      target: "src/common/api/generate/params",
+      clean: true,
       fileExtension: ".zod.gen.ts",
       formatter: "prettier",
+      override: {
+        zod: {
+          generate: {
+            param: true,
+            query: false,
+            header: false,
+            body: false,
+            response: false,
+          },
+        },
+      },
     },
   },
 });

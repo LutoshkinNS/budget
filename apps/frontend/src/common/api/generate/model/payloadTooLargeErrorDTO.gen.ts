@@ -4,10 +4,28 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type PayloadTooLargeErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const payloadTooLargeErrorDTOTwoMessageDefault = `\u0420\u0430\u0437\u043C\u0435\u0440 \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439.`;
+export const payloadTooLargeErrorDTOTwoStatusCodeDefault = 413;
+export const PayloadTooLargeErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(payloadTooLargeErrorDTOTwoMessageDefault),
+      statusCode: zod
+        .number()
+        .default(payloadTooLargeErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type PayloadTooLargeErrorDTO = zod.input<typeof PayloadTooLargeErrorDTO>;
+export type PayloadTooLargeErrorDTOOutput = zod.output<
+  typeof PayloadTooLargeErrorDTO
+>;

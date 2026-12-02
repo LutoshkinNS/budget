@@ -1,20 +1,25 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 
 import {
   getAccountsListQueryKey,
   useAccountsList,
 } from "@/common/api/generate/accounts/accounts.gen.ts";
-import { AccountsListResponse } from "@/common/api/generate/accounts/accounts.zod.gen.ts";
+import { AccountDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useNotifications } from "@/common/lib/notifications";
 
 export function useAccounts() {
-  const { data, error, isError, ...other } = useAccountsList();
+  const { transport } = useApiRuntime();
+  const { data, error, isError, ...other } = useAccountsList({
+    request: { transport },
+  });
   const { addNotification } = useNotifications();
 
   useEffect(() => {
     if (!isError && data) {
-      const validation = AccountsListResponse.safeParse(data);
+      const validation = z.array(AccountDTO).safeParse(data);
       if (!validation.success) {
         addNotification({
           id: "useCategoriesValidation",

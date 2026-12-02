@@ -199,7 +199,7 @@ src/common/
 - Новый код в `common` может импортироваться напрямую из конкретного файла; barrel exports не обязательны.
 - `common` не импортирует `app`, `pages` или `modules`.
 - `common/api/generate` - generated Orval client. Не редактировать руками.
-- `common/api/fetcher.ts`, `appQuery.ts`, `ApiError.ts` - инфраструктура API.
+- `common/api/orval/orval-fetcher.ts` — Orval mutator; `common/api/runtime/` — runtime и React context API; `common/api/cache/account-query-keys.ts` — общий префикс кэша счёта. Остальная API-инфраструктура остаётся в `common/api/`.
 - `common/ui` - reusable UI primitives.
 - Работа с SVG и иконками описана в [отдельном руководстве](frontend-icons.md).
 - Состав и отображение основного меню принадлежат функциональному модулю `modules/navigation` с публичным API через `index.ts`. Layout подключает модуль через этот API; модуль не импортирует внутренности `app/routes` или страниц. Route/search-адаптеры остаются в `app/routes` и `pages`; `common/ui/navigation` содержит только переиспользуемый пункт меню.

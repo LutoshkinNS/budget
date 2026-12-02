@@ -1,12 +1,11 @@
 import { expect, type Page } from "@playwright/test";
+import { z } from "zod";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
-import {
-  TransactionsGetResponse,
-  TransactionsListResponse,
-} from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
+
+const transactionsListResponseSchema = z.array(TransactionDTO);
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -53,7 +52,7 @@ async function setup(page: Page, url: string, suffix: string) {
     },
   });
   expect(existing.ok()).toBeTruthy();
-  for (const operation of TransactionsListResponse.parse(
+  for (const operation of transactionsListResponseSchema.parse(
     await existing.json(),
   )) {
     const deleted = await page.request.delete(
@@ -68,7 +67,7 @@ async function setup(page: Page, url: string, suffix: string) {
     },
   );
   expect(categoryResponse.ok()).toBeTruthy();
-  return CategoriesCreateResponse.parse(await categoryResponse.json());
+  return CategoryDTO.parse(await categoryResponse.json());
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -157,5 +156,5 @@ async function saveExpense(page: Page, categoryName: string, digits: string[]) {
   await page.getByRole("button", { name: categoryName, exact: true }).click();
   const response = await created;
   expect(response.ok()).toBeTruthy();
-  return TransactionsGetResponse.parse(await response.json());
+  return TransactionDTO.parse(await response.json());
 }

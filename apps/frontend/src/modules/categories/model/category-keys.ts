@@ -1,5 +1,5 @@
+import { accountKeys } from "@/common/api/cache/account-query-keys";
 import type { CategoriesListParams } from "@/common/api/generate/model";
-import { accountKeys } from "@/common/api/query-keys";
 
 export const categoryKeys = {
   all: (accountId: number) =>

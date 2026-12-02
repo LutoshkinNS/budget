@@ -21,11 +21,9 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
+import { AccountDTO, AccountInvitationDTO, AccountMemberDTO } from "../model";
 import type {
-  AccountDTO,
   AccountIdDTO,
-  AccountInvitationDTO,
-  AccountMemberDTO,
   AccountUpdateDTO,
   ForbiddenErrorDTO,
   InternalServerErrorDTO,
@@ -39,7 +37,9 @@ import type {
   ValidationErrorDTO,
 } from "../model";
 
-import { fetcher } from "../../fetcher";
+import * as zod from "zod";
+
+import { schemaFetcher } from "../../orval/orval-fetcher";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -104,11 +104,13 @@ export const getAccountsListUrl = () => {
 };
 
 export const accountsList = async (
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<AccountDTO[]> => {
-  return fetcher<AccountDTO[]>(getAccountsListUrl(), {
+  return schemaFetcher<AccountDTO[]>(getAccountsListUrl(), {
     ...options,
     method: "GET",
+
+    schema: zod.array(AccountDTO),
   });
 };
 
@@ -128,7 +130,7 @@ export const getAccountsListQueryOptions = <
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof accountsList>>, TError, TData>
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
@@ -176,7 +178,7 @@ export function useAccountsList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -203,7 +205,7 @@ export function useAccountsList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -222,7 +224,7 @@ export function useAccountsList<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof accountsList>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -241,7 +243,7 @@ export function useAccountsList<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof accountsList>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -278,9 +280,9 @@ export const getAccountsRedeemInvitationUrl = () => {
 
 export const accountsRedeemInvitation = async (
   redeemInvitationRequestDTO: RedeemInvitationRequestDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<AccountInvitationDTO> => {
-  return fetcher<AccountInvitationDTO>(getAccountsRedeemInvitationUrl(), {
+  return schemaFetcher<AccountInvitationDTO>(getAccountsRedeemInvitationUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders(
@@ -288,6 +290,7 @@ export const accountsRedeemInvitation = async (
       options?.headers,
     ),
     body: JSON.stringify(redeemInvitationRequestDTO),
+    schema: AccountInvitationDTO,
   });
 };
 
@@ -312,7 +315,7 @@ export const getAccountsRedeemInvitationMutationOptions = <
     AccountsRedeemInvitationMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof accountsRedeemInvitation>>,
   TError,
@@ -376,7 +379,7 @@ export const useAccountsRedeemInvitation = <
       AccountsRedeemInvitationMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -397,9 +400,9 @@ export const getAccountsUpdateUrl = (accountId: AccountIdDTO) => {
 export const accountsUpdate = async (
   accountId: AccountIdDTO,
   accountUpdateDTO: AccountUpdateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<AccountDTO> => {
-  return fetcher<AccountDTO>(getAccountsUpdateUrl(accountId), {
+  return schemaFetcher<AccountDTO>(getAccountsUpdateUrl(accountId), {
     ...options,
     method: "PATCH",
     headers: getHeaders(
@@ -407,6 +410,7 @@ export const accountsUpdate = async (
       options?.headers,
     ),
     body: JSON.stringify(accountUpdateDTO),
+    schema: AccountDTO,
   });
 };
 
@@ -429,7 +433,7 @@ export const getAccountsUpdateMutationOptions = <
     AccountsUpdateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof accountsUpdate>>,
   TError,
@@ -492,7 +496,7 @@ export const useAccountsUpdate = <
       AccountsUpdateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -509,13 +513,15 @@ export const getAccountsCreateInvitationUrl = (accountId: number) => {
 
 export const accountsCreateInvitation = async (
   accountId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<AccountInvitationDTO> => {
-  return fetcher<AccountInvitationDTO>(
+  return schemaFetcher<AccountInvitationDTO>(
     getAccountsCreateInvitationUrl(accountId),
     {
       ...options,
       method: "POST",
+
+      schema: AccountInvitationDTO,
     },
   );
 };
@@ -540,7 +546,7 @@ export const getAccountsCreateInvitationMutationOptions = <
     AccountsCreateInvitationMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof accountsCreateInvitation>>,
   TError,
@@ -600,7 +606,7 @@ export const useAccountsCreateInvitation = <
       AccountsCreateInvitationMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -620,12 +626,17 @@ export const getAccountsListMembersUrl = (accountId: number) => {
 
 export const accountsListMembers = async (
   accountId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<AccountMemberDTO[]> => {
-  return fetcher<AccountMemberDTO[]>(getAccountsListMembersUrl(accountId), {
-    ...options,
-    method: "GET",
-  });
+  return schemaFetcher<AccountMemberDTO[]>(
+    getAccountsListMembersUrl(accountId),
+    {
+      ...options,
+      method: "GET",
+
+      schema: zod.array(AccountMemberDTO),
+    },
+  );
 };
 
 export const getAccountsListMembersQueryKey = (accountId: number) => {
@@ -650,7 +661,7 @@ export const getAccountsListMembersQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -711,7 +722,7 @@ export function useAccountsListMembers<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -743,7 +754,7 @@ export function useAccountsListMembers<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -767,7 +778,7 @@ export function useAccountsListMembers<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -791,7 +802,7 @@ export function useAccountsListMembers<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {

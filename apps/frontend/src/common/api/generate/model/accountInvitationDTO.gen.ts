@@ -4,16 +4,24 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface AccountInvitationDTO {
-  /** @minimum 1 */
-  accountId: number;
-  code: string;
-  expiresAt: string;
-  /** @minimum 1 */
-  id: number;
-  usedAt?: string;
-  /** @minimum 1 */
-  usedBy?: number;
-  [key: string]: unknown;
-}
+export const accountInvitationDTOIdMin = 1;
+
+export const accountInvitationDTOAccountIdMin = 1;
+
+export const accountInvitationDTOUsedByMin = 1;
+
+export const AccountInvitationDTO = zod.object({
+  id: zod.int().min(accountInvitationDTOIdMin),
+  code: zod.string(),
+  accountId: zod.int().min(accountInvitationDTOAccountIdMin),
+  expiresAt: zod.iso.datetime({ offset: true }),
+  usedAt: zod.iso.datetime({ offset: true }).optional(),
+  usedBy: zod.int().min(accountInvitationDTOUsedByMin).optional(),
+});
+
+export type AccountInvitationDTO = zod.input<typeof AccountInvitationDTO>;
+export type AccountInvitationDTOOutput = zod.output<
+  typeof AccountInvitationDTO
+>;

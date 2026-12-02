@@ -4,8 +4,11 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-/**
- * @minimum 1
- */
-export type AccountIdDTO = number;
+export const AccountIdDTOMin = 1;
+
+export const AccountIdDTO = zod.int().min(AccountIdDTOMin);
+
+export type AccountIdDTO = zod.input<typeof AccountIdDTO>;
+export type AccountIdDTOOutput = zod.output<typeof AccountIdDTO>;

@@ -1,10 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useCategoriesUpdate } from "@/common/api/generate/categories/categories.gen.ts";
+import {
+  categoriesUpdate,
+  useCategoriesUpdate,
+} from "@/common/api/generate/categories/categories.gen.ts";
 import type { CategoryUpdateDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { requireCurrentAccountId } from "@/modules/user";
 
 import { invalidateCategories } from "../../../model/category-cache.ts";
+
+import { matchesCategoryScope } from "./matches-category-scope.ts";
 
 export type CategoryUpdatedScope = {
   accountId: number;
@@ -19,8 +25,15 @@ export function useUpdateCategory(options?: {
   onCategoryUpdated?: CategoryUpdatedCallback;
 }) {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const { mutateAsync: rawMutateAsync, ...rest } = useCategoriesUpdate({
     mutation: {
+      mutationFn: ({ accountId, categoryId, data }) =>
+        categoriesUpdate(accountId, categoryId, data, {
+          transport,
+          responseRefinement: (response) =>
+            matchesCategoryScope(response, accountId, categoryId),
+        }),
       meta: { localFeedback: true },
       onSuccess: async (_category, variables) => {
         void invalidateCategories(

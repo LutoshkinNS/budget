@@ -21,11 +21,11 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
+import { CategoryDTO } from "../model";
 import type {
   CategoriesListParams,
   CategoryAlreadyExistsErrorDTO,
   CategoryCreateDTO,
-  CategoryDTO,
   CategoryUpdateDTO,
   ConflictErrorDTO,
   ForbiddenErrorDTO,
@@ -38,7 +38,10 @@ import type {
   ValidationErrorDTO,
 } from "../model";
 
-import { fetcher } from "../../fetcher";
+import * as zod from "zod";
+
+import { schemaFetcher } from "../../orval/orval-fetcher";
+import { voidFetcher } from "../../orval/orval-fetcher";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -120,11 +123,13 @@ export const getCategoriesListUrl = (
 export const categoriesList = async (
   accountId: number,
   params?: CategoriesListParams,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<CategoryDTO[]> => {
-  return fetcher<CategoryDTO[]>(getCategoriesListUrl(accountId, params), {
+  return schemaFetcher<CategoryDTO[]>(getCategoriesListUrl(accountId, params), {
     ...options,
     method: "GET",
+
+    schema: zod.array(CategoryDTO),
   });
 };
 
@@ -154,7 +159,7 @@ export const getCategoriesListQueryOptions = <
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesList>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -211,7 +216,7 @@ export function useCategoriesList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -240,7 +245,7 @@ export function useCategoriesList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -261,7 +266,7 @@ export function useCategoriesList<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesList>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -282,7 +287,7 @@ export function useCategoriesList<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesList>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -326,9 +331,9 @@ export const getCategoriesCreateUrl = (accountId: number) => {
 export const categoriesCreate = async (
   accountId: number,
   categoryCreateDTO: CategoryCreateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<CategoryDTO> => {
-  return fetcher<CategoryDTO>(getCategoriesCreateUrl(accountId), {
+  return schemaFetcher<CategoryDTO>(getCategoriesCreateUrl(accountId), {
     ...options,
     method: "POST",
     headers: getHeaders(
@@ -336,6 +341,7 @@ export const categoriesCreate = async (
       options?.headers,
     ),
     body: JSON.stringify(categoryCreateDTO),
+    schema: CategoryDTO,
   });
 };
 
@@ -361,7 +367,7 @@ export const getCategoriesCreateMutationOptions = <
     CategoriesCreateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof categoriesCreate>>,
   TError,
@@ -428,7 +434,7 @@ export const useCategoriesCreate = <
       CategoriesCreateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -446,12 +452,17 @@ export const getCategoriesGetUrl = (accountId: number, categoryId: number) => {
 export const categoriesGet = async (
   accountId: number,
   categoryId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<CategoryDTO> => {
-  return fetcher<CategoryDTO>(getCategoriesGetUrl(accountId, categoryId), {
-    ...options,
-    method: "GET",
-  });
+  return schemaFetcher<CategoryDTO>(
+    getCategoriesGetUrl(accountId, categoryId),
+    {
+      ...options,
+      method: "GET",
+
+      schema: CategoryDTO,
+    },
+  );
 };
 
 export const getCategoriesGetQueryKey = (
@@ -481,7 +492,7 @@ export const getCategoriesGetQueryOptions = <
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesGet>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -544,7 +555,7 @@ export function useCategoriesGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -574,7 +585,7 @@ export function useCategoriesGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -596,7 +607,7 @@ export function useCategoriesGet<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesGet>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -618,7 +629,7 @@ export function useCategoriesGet<
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof categoriesGet>>, TError, TData>
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -666,17 +677,21 @@ export const categoriesUpdate = async (
   accountId: number,
   categoryId: number,
   categoryUpdateDTO: CategoryUpdateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<CategoryDTO> => {
-  return fetcher<CategoryDTO>(getCategoriesUpdateUrl(accountId, categoryId), {
-    ...options,
-    method: "PATCH",
-    headers: getHeaders(
-      { "Content-Type": "application/json" },
-      options?.headers,
-    ),
-    body: JSON.stringify(categoryUpdateDTO),
-  });
+  return schemaFetcher<CategoryDTO>(
+    getCategoriesUpdateUrl(accountId, categoryId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        options?.headers,
+      ),
+      body: JSON.stringify(categoryUpdateDTO),
+      schema: CategoryDTO,
+    },
+  );
 };
 
 export const getCategoriesUpdateMutationKey = () =>
@@ -702,7 +717,7 @@ export const getCategoriesUpdateMutationOptions = <
     CategoriesUpdateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof categoriesUpdate>>,
   TError,
@@ -772,7 +787,7 @@ export const useCategoriesUpdate = <
       CategoriesUpdateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -793,9 +808,9 @@ export const getCategoriesDeleteUrl = (
 export const categoriesDelete = async (
   accountId: number,
   categoryId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof voidFetcher>[1],
 ): Promise<void> => {
-  return fetcher<void>(getCategoriesDeleteUrl(accountId, categoryId), {
+  return voidFetcher<void>(getCategoriesDeleteUrl(accountId, categoryId), {
     ...options,
     method: "DELETE",
   });
@@ -821,7 +836,7 @@ export const getCategoriesDeleteMutationOptions = <
     CategoriesDeleteMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof voidFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof categoriesDelete>>,
   TError,
@@ -884,7 +899,7 @@ export const useCategoriesDelete = <
       CategoriesDeleteMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof voidFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<

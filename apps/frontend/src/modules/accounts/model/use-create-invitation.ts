@@ -1,20 +1,28 @@
-import { useAccountsCreateInvitation } from "@/common/api/generate/accounts/accounts.gen.ts";
-import { AccountsCreateInvitationResponse } from "@/common/api/generate/accounts/accounts.zod.gen.ts";
+import {
+  accountsCreateInvitation,
+  useAccountsCreateInvitation,
+} from "@/common/api/generate/accounts/accounts.gen.ts";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 
 export function useCreateInvitation() {
+  const { transport } = useApiRuntime();
   const { mutateAsync, ...mutation } = useAccountsCreateInvitation({
-    mutation: { meta: { localFeedback: true } },
+    mutation: {
+      meta: { localFeedback: true },
+      mutationFn: ({ accountId }) =>
+        accountsCreateInvitation(accountId, {
+          transport,
+          responseRefinement: (response) =>
+            typeof response === "object" &&
+            response !== null &&
+            "accountId" in response &&
+            response.accountId === accountId,
+        }),
+    },
   });
 
   async function createInvitation(accountId: number) {
-    const response = await mutateAsync({ accountId });
-    const result = AccountsCreateInvitationResponse.safeParse(response);
-
-    if (!result.success || result.data.accountId !== accountId) {
-      throw new Error("Не удалось создать приглашение для этого счёта");
-    }
-
-    return result.data;
+    return mutateAsync({ accountId });
   }
 
   return { createInvitation, ...mutation };

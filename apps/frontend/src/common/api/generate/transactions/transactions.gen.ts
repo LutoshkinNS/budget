@@ -21,16 +21,18 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type {
+import {
   CategorySummaryDTO,
+  TransactionDTO,
+  TransactionSummaryDTO,
+} from "../model";
+import type {
   ForbiddenErrorDTO,
   InternalServerErrorDTO,
   NotFoundErrorDTO,
   PayloadTooLargeErrorDTO,
   TooManyRequestsErrorDTO,
   TransactionCreateDTO,
-  TransactionDTO,
-  TransactionSummaryDTO,
   TransactionUpdateDTO,
   TransactionsCategorySummaryParams,
   TransactionsListParams,
@@ -40,7 +42,10 @@ import type {
   ValidationErrorDTO,
 } from "../model";
 
-import { fetcher } from "../../fetcher";
+import * as zod from "zod";
+
+import { schemaFetcher } from "../../orval/orval-fetcher";
+import { voidFetcher } from "../../orval/orval-fetcher";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -122,12 +127,17 @@ export const getTransactionsListUrl = (
 export const transactionsList = async (
   accountId: number,
   params: TransactionsListParams,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<TransactionDTO[]> => {
-  return fetcher<TransactionDTO[]>(getTransactionsListUrl(accountId, params), {
-    ...options,
-    method: "GET",
-  });
+  return schemaFetcher<TransactionDTO[]>(
+    getTransactionsListUrl(accountId, params),
+    {
+      ...options,
+      method: "GET",
+
+      schema: zod.array(TransactionDTO),
+    },
+  );
 };
 
 export const getTransactionsListQueryKey = (
@@ -161,7 +171,7 @@ export const getTransactionsListQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -225,7 +235,7 @@ export function useTransactionsList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -259,7 +269,7 @@ export function useTransactionsList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -285,7 +295,7 @@ export function useTransactionsList<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -311,7 +321,7 @@ export function useTransactionsList<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -355,9 +365,9 @@ export const getTransactionsCreateUrl = (accountId: number) => {
 export const transactionsCreate = async (
   accountId: number,
   transactionCreateDTO: TransactionCreateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<TransactionDTO> => {
-  return fetcher<TransactionDTO>(getTransactionsCreateUrl(accountId), {
+  return schemaFetcher<TransactionDTO>(getTransactionsCreateUrl(accountId), {
     ...options,
     method: "POST",
     headers: getHeaders(
@@ -365,6 +375,7 @@ export const transactionsCreate = async (
       options?.headers,
     ),
     body: JSON.stringify(transactionCreateDTO),
+    schema: TransactionDTO,
   });
 };
 
@@ -389,7 +400,7 @@ export const getTransactionsCreateMutationOptions = <
     TransactionsCreateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof transactionsCreate>>,
   TError,
@@ -454,7 +465,7 @@ export const useTransactionsCreate = <
       TransactionsCreateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -490,13 +501,15 @@ export const getTransactionsCategorySummaryUrl = (
 export const transactionsCategorySummary = async (
   accountId: number,
   params: TransactionsCategorySummaryParams,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<CategorySummaryDTO> => {
-  return fetcher<CategorySummaryDTO>(
+  return schemaFetcher<CategorySummaryDTO>(
     getTransactionsCategorySummaryUrl(accountId, params),
     {
       ...options,
       method: "GET",
+
+      schema: CategorySummaryDTO,
     },
   );
 };
@@ -531,7 +544,7 @@ export const getTransactionsCategorySummaryQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -597,7 +610,7 @@ export function useTransactionsCategorySummary<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -630,7 +643,7 @@ export function useTransactionsCategorySummary<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -655,7 +668,7 @@ export function useTransactionsCategorySummary<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -680,7 +693,7 @@ export function useTransactionsCategorySummary<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -739,13 +752,15 @@ export const getTransactionsSummaryUrl = (
 export const transactionsSummary = async (
   accountId: number,
   params: TransactionsSummaryParams,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<TransactionSummaryDTO> => {
-  return fetcher<TransactionSummaryDTO>(
+  return schemaFetcher<TransactionSummaryDTO>(
     getTransactionsSummaryUrl(accountId, params),
     {
       ...options,
       method: "GET",
+
+      schema: TransactionSummaryDTO,
     },
   );
 };
@@ -781,7 +796,7 @@ export const getTransactionsSummaryQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -845,7 +860,7 @@ export function useTransactionsSummary<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -879,7 +894,7 @@ export function useTransactionsSummary<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -905,7 +920,7 @@ export function useTransactionsSummary<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -931,7 +946,7 @@ export function useTransactionsSummary<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -978,13 +993,15 @@ export const getTransactionsGetUrl = (
 export const transactionsGet = async (
   accountId: number,
   transactionId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<TransactionDTO> => {
-  return fetcher<TransactionDTO>(
+  return schemaFetcher<TransactionDTO>(
     getTransactionsGetUrl(accountId, transactionId),
     {
       ...options,
       method: "GET",
+
+      schema: TransactionDTO,
     },
   );
 };
@@ -1020,7 +1037,7 @@ export const getTransactionsGetQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -1089,7 +1106,7 @@ export function useTransactionsGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -1123,7 +1140,7 @@ export function useTransactionsGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -1149,7 +1166,7 @@ export function useTransactionsGet<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -1175,7 +1192,7 @@ export function useTransactionsGet<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -1223,9 +1240,9 @@ export const transactionsUpdate = async (
   accountId: number,
   transactionId: number,
   transactionUpdateDTO: TransactionUpdateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<TransactionDTO> => {
-  return fetcher<TransactionDTO>(
+  return schemaFetcher<TransactionDTO>(
     getTransactionsUpdateUrl(accountId, transactionId),
     {
       ...options,
@@ -1235,6 +1252,7 @@ export const transactionsUpdate = async (
         options?.headers,
       ),
       body: JSON.stringify(transactionUpdateDTO),
+      schema: TransactionDTO,
     },
   );
 };
@@ -1260,7 +1278,7 @@ export const getTransactionsUpdateMutationOptions = <
     TransactionsUpdateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof transactionsUpdate>>,
   TError,
@@ -1326,7 +1344,7 @@ export const useTransactionsUpdate = <
       TransactionsUpdateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -1350,9 +1368,9 @@ export const getTransactionsDeleteUrl = (
 export const transactionsDelete = async (
   accountId: number,
   transactionId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof voidFetcher>[1],
 ): Promise<void> => {
-  return fetcher<void>(getTransactionsDeleteUrl(accountId, transactionId), {
+  return voidFetcher<void>(getTransactionsDeleteUrl(accountId, transactionId), {
     ...options,
     method: "DELETE",
   });
@@ -1378,7 +1396,7 @@ export const getTransactionsDeleteMutationOptions = <
     TransactionsDeleteMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof voidFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof transactionsDelete>>,
   TError,
@@ -1441,7 +1459,7 @@ export const useTransactionsDelete = <
       TransactionsDeleteMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof voidFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<

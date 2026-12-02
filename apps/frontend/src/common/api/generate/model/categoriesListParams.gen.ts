@@ -4,10 +4,14 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { CategoriesListSort } from "./categoriesListSort.gen";
-import type { CategoriesListType } from "./categoriesListType.gen";
+import * as zod from "zod";
 
-export type CategoriesListParams = {
-  type?: CategoriesListType;
-  sort?: CategoriesListSort;
-};
+export const CategoriesListParams = zod.object({
+  type: zod.enum(["income", "expense"]).optional(),
+  sort: zod.enum(["usage"]).optional(),
+});
+
+export type CategoriesListParams = zod.input<typeof CategoriesListParams>;
+export type CategoriesListParamsOutput = zod.output<
+  typeof CategoriesListParams
+>;

@@ -2,9 +2,12 @@ import { useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import z from "zod";
 
-import type { TransactionUpdateDTO } from "@/common/api/generate/model";
-import { useTransactionsUpdate } from "@/common/api/generate/transactions/transactions.gen.ts";
-import { TransactionsUpdateBody } from "@/common/api/generate/transactions/transactions.zod.gen.ts";
+import { TransactionUpdateDTO } from "@/common/api/generate/model";
+import {
+  transactionsUpdate,
+  useTransactionsUpdate,
+} from "@/common/api/generate/transactions/transactions.gen.ts";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useNotifications } from "@/common/lib/notifications";
 import { invalidateCategories } from "@/modules/categories";
 import {
@@ -19,6 +22,7 @@ import {
   invalidateTransactionsList,
   invalidateTransactionSummary,
 } from "../cache/transaction-cache.ts";
+import { matchesTransactionScope } from "../matches-transaction-scope.ts";
 
 export function useUpdateTransaction(
   transactionId: number,
@@ -26,6 +30,7 @@ export function useUpdateTransaction(
   sourceUserId?: number,
 ) {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const { addNotification } = useNotifications();
   const currentAccountId = useCurrentAccountId();
   const isActiveRef = useRef(true);
@@ -40,6 +45,12 @@ export function useUpdateTransaction(
 
   const mutation = useTransactionsUpdate({
     mutation: {
+      mutationFn: ({ accountId, transactionId, data }) =>
+        transactionsUpdate(accountId, transactionId, data, {
+          transport,
+          responseRefinement: (response) =>
+            matchesTransactionScope(response, accountId, transactionId),
+        }),
       meta: { localFeedback: true },
       onSuccess: (_data, variables) => {
         const accountId = variables.accountId;
@@ -80,7 +91,7 @@ export function useUpdateTransaction(
       ...data,
       description: data.description?.trim() || null,
     };
-    const validation = TransactionsUpdateBody.safeParse(normalizedData);
+    const validation = TransactionUpdateDTO.safeParse(normalizedData);
 
     if (!validation.success) {
       return Promise.reject(new Error(z.prettifyError(validation.error)));

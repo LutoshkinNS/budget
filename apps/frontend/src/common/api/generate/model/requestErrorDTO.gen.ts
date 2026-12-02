@@ -4,10 +4,24 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type RequestErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const requestErrorDTOTwoMessageDefault = `\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441.`;
+export const requestErrorDTOTwoStatusCodeDefault = 400;
+export const RequestErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(requestErrorDTOTwoMessageDefault),
+      statusCode: zod.number().default(requestErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type RequestErrorDTO = zod.input<typeof RequestErrorDTO>;
+export type RequestErrorDTOOutput = zod.output<typeof RequestErrorDTO>;

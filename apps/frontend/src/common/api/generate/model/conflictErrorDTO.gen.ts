@@ -4,10 +4,24 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type ConflictErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const conflictErrorDTOTwoMessageDefault = `\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441 \u0438\u0437-\u0437\u0430 \u043A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u0430.`;
+export const conflictErrorDTOTwoStatusCodeDefault = 409;
+export const ConflictErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(conflictErrorDTOTwoMessageDefault),
+      statusCode: zod.number().default(conflictErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type ConflictErrorDTO = zod.input<typeof ConflictErrorDTO>;
+export type ConflictErrorDTOOutput = zod.output<typeof ConflictErrorDTO>;

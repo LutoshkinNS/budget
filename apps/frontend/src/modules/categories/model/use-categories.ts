@@ -1,10 +1,11 @@
-import { useApiRuntime } from "@/common/api/api-runtime-context.tsx";
+import { z } from "zod";
+
 import { useCategoriesList } from "@/common/api/generate/categories/categories.gen.ts";
-import { CategoriesListResponse } from "@/common/api/generate/categories/categories.zod.gen.ts";
 import type { CategoriesListParams } from "@/common/api/generate/model";
+import { CategoryDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useCurrentAccountId } from "@/modules/user";
 
-import { requestCategoriesList } from "./categories-endpoint.ts";
 import { categoryKeys } from "./category-keys.ts";
 
 export function useCategories(params?: CategoriesListParams) {
@@ -17,18 +18,17 @@ export function useCategories(params?: CategoriesListParams) {
         queryKey: categoryKeys.list(accountId, params),
       }),
       enabled: accountId != null,
-      meta: { operation: "categoriesList" },
-      queryFn: ({ signal }) => {
-        if (accountId == null) {
-          throw new Error("Cannot load categories without a selected account");
-        }
-        return requestCategoriesList(transport, accountId, params, signal);
-      },
+    },
+    request: {
+      transport,
+      precondition: () => accountId != null,
+      responseRefinement: (response) =>
+        isCategoriesResponseForAccount(response, accountId),
     },
   });
   const { data, isError } = query;
 
-  const validation = CategoriesListResponse.safeParse(data);
+  const validation = z.array(CategoryDTO).safeParse(data);
   const hasValidData = data !== undefined && validation.success;
   const hasInvalidData = data !== undefined && !validation.success;
 
@@ -41,4 +41,18 @@ export function useCategories(params?: CategoriesListParams) {
     isLoading: accountId != null && query.isLoading,
     isError: isError || hasInvalidData,
   };
+}
+
+function isCategoriesResponseForAccount(
+  response: unknown,
+  accountId: number | undefined,
+): boolean {
+  if (accountId === undefined || !Array.isArray(response)) return false;
+  return response.every(
+    (category: unknown) =>
+      typeof category === "object" &&
+      category !== null &&
+      "accountId" in category &&
+      category.accountId === accountId,
+  );
 }

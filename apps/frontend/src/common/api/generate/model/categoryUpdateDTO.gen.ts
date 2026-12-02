@@ -4,11 +4,40 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { CategoryIconKeyDTO } from "./categoryIconKeyDTO.gen";
+import * as zod from "zod";
 
-export interface CategoryUpdateDTO {
-  iconKey?: CategoryIconKeyDTO | null;
-  /** @minLength 1 */
-  name?: string;
-  [key: string]: unknown;
-}
+export const categoryUpdateDTONameMin = 1;
+
+export const CategoryUpdateDTO = zod.object({
+  name: zod.string().min(categoryUpdateDTONameMin).optional(),
+  iconKey: zod
+    .union([
+      zod.enum([
+        "groceries",
+        "meals",
+        "clothes",
+        "sport",
+        "car",
+        "home",
+        "leisure",
+        "mobile",
+        "internet",
+        "gifts",
+        "public-transport",
+        "pets",
+        "subscriptions",
+        "games",
+        "education",
+        "travel",
+        "taxi",
+        "apartment",
+        "health",
+        "beauty",
+      ]),
+      zod.null(),
+    ])
+    .optional(),
+});
+
+export type CategoryUpdateDTO = zod.input<typeof CategoryUpdateDTO>;
+export type CategoryUpdateDTOOutput = zod.output<typeof CategoryUpdateDTO>;

@@ -3,10 +3,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import type { TransactionsCategorySummaryParams } from "@/common/api/generate/model";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 import { invalidateTransactionsCategorySummary } from "@/modules/transactions";
 
 import type { ReportsPeriodRanges } from "../period.ts";

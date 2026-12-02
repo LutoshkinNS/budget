@@ -4,11 +4,14 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export type BusinessErrorCodeDTO =
-  (typeof BusinessErrorCodeDTO)[keyof typeof BusinessErrorCodeDTO];
+export const BusinessErrorCodeDTO = zod.enum([
+  "INVITATION_NOT_FOUND",
+  "CATEGORY_ALREADY_EXISTS",
+]);
 
-export const BusinessErrorCodeDTO = {
-  INVITATION_NOT_FOUND: "INVITATION_NOT_FOUND",
-  CATEGORY_ALREADY_EXISTS: "CATEGORY_ALREADY_EXISTS",
-} as const;
+export type BusinessErrorCodeDTO = zod.input<typeof BusinessErrorCodeDTO>;
+export type BusinessErrorCodeDTOOutput = zod.output<
+  typeof BusinessErrorCodeDTO
+>;

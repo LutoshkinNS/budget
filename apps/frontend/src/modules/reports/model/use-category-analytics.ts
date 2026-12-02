@@ -1,14 +1,13 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import type {
-  TransactionDTO,
   TransactionsCategorySummaryParams,
   TransactionsListParams,
 } from "@/common/api/generate/model";
 import {
-  TransactionsCategorySummaryResponse,
-  TransactionsListResponse,
-} from "@/common/api/generate/transactions/transactions.zod.gen.ts";
+  CategorySummaryDTO,
+  TransactionDTO,
+} from "@/common/api/generate/model";
 import {
   useTransactionsCategorySummaryQuery,
   useTransactionsListQuery,
@@ -17,9 +16,7 @@ import { useCurrentAccountId } from "@/modules/user";
 
 import type { ReportsPeriodRanges } from "./period.ts";
 
-export type ReportsCategorySummary = z.infer<
-  typeof TransactionsCategorySummaryResponse
->;
+export type ReportsCategorySummary = z.infer<typeof CategorySummaryDTO>;
 export type ReportsCategory = ReportsCategorySummary["categories"][number];
 export type ReportsCategoryTransaction = TransactionDTO;
 export type ReportsTransactionType = NonNullable<
@@ -33,9 +30,9 @@ type ReportsCategoryTransactionsParams = Pick<
   type: ReportsTransactionType;
 };
 
-function normalizeTransaction(
-  transaction: z.infer<typeof TransactionsListResponse>[number],
-): TransactionDTO {
+const transactionsListSchema = z.array(TransactionDTO);
+
+function normalizeTransaction(transaction: TransactionDTO): TransactionDTO {
   return {
     ...transaction,
     description: transaction.description ?? null,
@@ -74,10 +71,11 @@ export function useReportsCategorySummary(
   const params = toCategorySummaryParams(ranges, type);
   const query = useTransactionsCategorySummaryQuery(params);
   const { data } = query;
-  const validation = TransactionsCategorySummaryResponse.safeParse(data);
+  const validation = CategorySummaryDTO.safeParse(data);
   const hasAccount = accountId !== undefined;
   const hasValidData = hasAccount && data !== undefined && validation.success;
-  const hasInvalidData = hasAccount && data !== undefined && !validation.success;
+  const hasInvalidData =
+    hasAccount && data !== undefined && !validation.success;
 
   return {
     summary: hasValidData && validation.success ? validation.data : undefined,
@@ -100,7 +98,7 @@ export function useReportsCategoryTransactions({
   const params = toCategoryTransactionsParams({ categoryId, from, to, type });
   const query = useTransactionsListQuery(params, categoryId !== null);
   const { data } = query;
-  const validation = TransactionsListResponse.safeParse(data);
+  const validation = transactionsListSchema.safeParse(data);
   const hasAccount = accountId !== undefined;
   const isEnabled = hasAccount && categoryId !== null;
   const hasValidData = isEnabled && data !== undefined && validation.success;

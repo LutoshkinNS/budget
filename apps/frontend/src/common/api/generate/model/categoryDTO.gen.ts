@@ -4,17 +4,45 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { CategoryDTOType } from "./categoryDTOType.gen";
-import type { CategoryIconKeyDTO } from "./categoryIconKeyDTO.gen";
+import * as zod from "zod";
 
-export interface CategoryDTO {
-  /** @minimum 1 */
-  accountId: number;
-  iconKey: CategoryIconKeyDTO | null;
-  /** @minimum 1 */
-  id: number;
-  /** @minLength 1 */
-  name: string;
-  type: CategoryDTOType;
-  [key: string]: unknown;
-}
+export const categoryDTOIdMin = 1;
+
+export const categoryDTOAccountIdMin = 1;
+
+export const categoryDTONameMin = 1;
+
+export const CategoryDTO = zod.object({
+  id: zod.int().min(categoryDTOIdMin),
+  accountId: zod.int().min(categoryDTOAccountIdMin),
+  type: zod.enum(["income", "expense"]),
+  name: zod.string().min(categoryDTONameMin),
+  iconKey: zod.union([
+    zod.enum([
+      "groceries",
+      "meals",
+      "clothes",
+      "sport",
+      "car",
+      "home",
+      "leisure",
+      "mobile",
+      "internet",
+      "gifts",
+      "public-transport",
+      "pets",
+      "subscriptions",
+      "games",
+      "education",
+      "travel",
+      "taxi",
+      "apartment",
+      "health",
+      "beauty",
+    ]),
+    zod.null(),
+  ]),
+});
+
+export type CategoryDTO = zod.input<typeof CategoryDTO>;
+export type CategoryDTOOutput = zod.output<typeof CategoryDTO>;

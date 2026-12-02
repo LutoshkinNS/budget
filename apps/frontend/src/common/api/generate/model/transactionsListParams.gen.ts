@@ -4,12 +4,18 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { TransactionsListType } from "./transactionsListType.gen";
+import * as zod from "zod";
 
-export type TransactionsListParams = {
-  from: string;
-  to: string;
-  type?: TransactionsListType;
-  /** @minimum 1 */
-  categoryId?: number;
-};
+export const transactionsListParamsCategoryIdMin = 1;
+
+export const TransactionsListParams = zod.object({
+  from: zod.iso.datetime({ offset: true }),
+  to: zod.iso.datetime({ offset: true }),
+  type: zod.enum(["income", "expense"]).optional(),
+  categoryId: zod.int().min(transactionsListParamsCategoryIdMin).optional(),
+});
+
+export type TransactionsListParams = zod.input<typeof TransactionsListParams>;
+export type TransactionsListParamsOutput = zod.output<
+  typeof TransactionsListParams
+>;

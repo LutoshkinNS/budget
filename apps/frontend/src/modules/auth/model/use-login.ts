@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { fetcher } from "@/common/api/fetcher.ts";
 import { authLogin } from "@/common/api/generate/authentication/authentication.gen.ts";
 import {
-  AuthLoginBody,
-  AuthLoginResponse,
-} from "@/common/api/generate/authentication/authentication.zod.gen.ts";
+  LoginRequestDTO,
+  SuccessResponseDTO,
+} from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken } from "@/modules/user";
 
 import type { LoginData } from "./types.ts";
@@ -31,12 +31,13 @@ function asError(value: unknown): Error {
 }
 
 function isSuccessfulResponse(value: unknown): boolean {
-  const result = AuthLoginResponse.safeParse(value);
+  const result = SuccessResponseDTO.safeParse(value);
   return result.success && result.data.success;
 }
 
 export function useLogin() {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
   const ownerRef = useRef<LoginOwner | null>(null);
   const lockRef = useRef(false);
@@ -44,15 +45,22 @@ export function useLogin() {
   const [error, setError] = useState<Error | null>(null);
   const mutation = useMutation({
     mutationFn: ({ data }: { data: LoginData }) =>
-      authLogin({
-        id: data.id,
-        first_name: data.first_name,
-        auth_date: data.auth_date,
-        hash: data.hash,
-        ...(data.last_name === undefined ? {} : { last_name: data.last_name }),
-        ...(data.username === undefined ? {} : { username: data.username }),
-        ...(data.photo_url === undefined ? {} : { photo_url: data.photo_url }),
-      }),
+      authLogin(
+        {
+          id: data.id,
+          first_name: data.first_name,
+          auth_date: data.auth_date,
+          hash: data.hash,
+          ...(data.last_name === undefined
+            ? {}
+            : { last_name: data.last_name }),
+          ...(data.username === undefined ? {} : { username: data.username }),
+          ...(data.photo_url === undefined
+            ? {}
+            : { photo_url: data.photo_url }),
+        },
+        { transport },
+      ),
     retry: false,
     meta: { localFeedback: true },
   });
@@ -118,7 +126,7 @@ export function useLogin() {
   }
 
   async function login(data: LoginData): Promise<LoginResult> {
-    const validation = AuthLoginBody.safeParse(data);
+    const validation = LoginRequestDTO.safeParse(data);
     if (!validation.success) {
       const failure = new Error(z.prettifyError(validation.error));
       setError(failure);
@@ -129,10 +137,10 @@ export function useLogin() {
 
   async function devLogin(): Promise<LoginResult> {
     return runLogin(() =>
-      fetcher<unknown>(
+      transport.requestValidated(
         "/api/v1/auth/dev-login",
-        { method: "GET" },
-        { refreshUnauthorized: false },
+        { method: "GET", refreshUnauthorized: false },
+        SuccessResponseDTO,
       ),
     );
   }

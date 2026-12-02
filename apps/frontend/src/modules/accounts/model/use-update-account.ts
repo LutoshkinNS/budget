@@ -1,18 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  accountsUpdate,
   getAccountsListQueryKey,
   useAccountsUpdate,
 } from "@/common/api/generate/accounts/accounts.gen.ts";
-import { AccountsUpdateResponse } from "@/common/api/generate/accounts/accounts.zod.gen.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { AuthMeResponse } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
 import type { AccountUpdateDTO } from "@/common/api/generate/model";
+import { UserInfoDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { invalidateTransactionSummary } from "@/modules/transactions";
 import { getSessionContext } from "@/modules/user";
 
 export function useUpdateAccount() {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   function reconcileAuthMe() {
     void queryClient.invalidateQueries(
       { queryKey: getAuthMeQueryKey(), exact: true },
@@ -29,6 +31,12 @@ export function useUpdateAccount() {
 
   const managedMutation = useAccountsUpdate({
     mutation: {
+      mutationFn: ({ accountId, data }) =>
+        accountsUpdate(accountId, data, {
+          transport,
+          responseRefinement: (response) =>
+            isAccountResponseForId(response, accountId),
+        }),
       onSuccess: (_data, variables) => {
         invalidateAccountScope(variables.accountId);
       },
@@ -37,6 +45,12 @@ export function useUpdateAccount() {
   });
   const legacyMutation = useAccountsUpdate({
     mutation: {
+      mutationFn: ({ accountId, data }) =>
+        accountsUpdate(accountId, data, {
+          transport,
+          responseRefinement: (response) =>
+            isAccountResponseForId(response, accountId),
+        }),
       onSuccess: (_data, variables) => {
         invalidateAccountScope(variables.accountId);
         void queryClient.invalidateQueries({
@@ -63,7 +77,7 @@ export function useUpdateAccount() {
     const session = getSessionContext(queryClient);
     const token = session.captureRead();
     const snapshot = session.getSnapshot();
-    const cachedMe = AuthMeResponse.safeParse(
+    const cachedMe = UserInfoDTO.safeParse(
       queryClient.getQueryData(getAuthMeQueryKey()),
     );
 
@@ -82,10 +96,6 @@ export function useUpdateAccount() {
     }
 
     const response = await managedMutateAsync({ accountId, data });
-    const parsedResponse = AccountsUpdateResponse.safeParse(response);
-    if (!parsedResponse.success || parsedResponse.data.id !== accountId) {
-      throw new Error("Не удалось обновить данные счёта");
-    }
 
     if (!session.isCurrent(token)) {
       return response;
@@ -109,7 +119,7 @@ export function useUpdateAccount() {
     }
 
     queryClient.setQueryData(getAuthMeQueryKey(), (current: unknown) => {
-      const parsedMe = AuthMeResponse.safeParse(current);
+      const parsedMe = UserInfoDTO.safeParse(current);
       if (
         !parsedMe.success ||
         parsedMe.data.userId !== snapshot.actorId ||
@@ -126,8 +136,8 @@ export function useUpdateAccount() {
           account.id === accountId
             ? {
                 ...account,
-                name: parsedResponse.data.name,
-                initialBalance: parsedResponse.data.initialBalance,
+                name: response.name,
+                initialBalance: response.initialBalance,
               }
             : account,
         ),
@@ -140,4 +150,13 @@ export function useUpdateAccount() {
   };
 
   return { ...rest, mutate, updateAccount };
+}
+
+function isAccountResponseForId(response: unknown, accountId: number): boolean {
+  return (
+    typeof response === "object" &&
+    response !== null &&
+    "id" in response &&
+    response.id === accountId
+  );
 }

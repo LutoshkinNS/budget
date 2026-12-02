@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
+import { CategoryDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
 
@@ -36,7 +36,7 @@ async function createCategory(page: Page, backendUrl: string, name: string) {
     { data: { name, type: "expense", iconKey: null } },
   );
   expect(response.ok()).toBeTruthy();
-  return CategoriesCreateResponse.parse(await response.json());
+  return CategoryDTO.parse(await response.json());
 }
 
 async function installApi(page: Page, backendUrl: string) {

@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { createApiRuntime } from "@/common/api/api-runtime.ts";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context.tsx";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime.ts";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context.tsx";
 import { Notifications, useNotifications } from "@/common/lib/notifications";
 
 export function QueryProvider({ children }: { children: ReactNode }) {

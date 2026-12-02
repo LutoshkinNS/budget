@@ -4,10 +4,32 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type UnsupportedMediaTypeErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const unsupportedMediaTypeErrorDTOTwoMessageDefault = `\u041D\u0435\u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u044B\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u0434\u0430\u043D\u043D\u044B\u0445 \u0437\u0430\u043F\u0440\u043E\u0441\u0430.`;
+export const unsupportedMediaTypeErrorDTOTwoStatusCodeDefault = 415;
+export const UnsupportedMediaTypeErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod
+        .string()
+        .default(unsupportedMediaTypeErrorDTOTwoMessageDefault),
+      statusCode: zod
+        .number()
+        .default(unsupportedMediaTypeErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type UnsupportedMediaTypeErrorDTO = zod.input<
+  typeof UnsupportedMediaTypeErrorDTO
+>;
+export type UnsupportedMediaTypeErrorDTOOutput = zod.output<
+  typeof UnsupportedMediaTypeErrorDTO
+>;

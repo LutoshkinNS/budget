@@ -4,10 +4,24 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type ValidationErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const validationErrorDTOTwoMessageDefault = `\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0437\u0430\u043F\u0440\u043E\u0441\u0430.`;
+export const validationErrorDTOTwoStatusCodeDefault = 400;
+export const ValidationErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(validationErrorDTOTwoMessageDefault),
+      statusCode: zod.number().default(validationErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type ValidationErrorDTO = zod.input<typeof ValidationErrorDTO>;
+export type ValidationErrorDTOOutput = zod.output<typeof ValidationErrorDTO>;

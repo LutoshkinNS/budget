@@ -1,12 +1,11 @@
 import { expect } from "@playwright/test";
+import { z } from "zod";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
-import {
-  TransactionsGetResponse,
-  TransactionsListResponse,
-} from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
+
+const transactionsListResponseSchema = z.array(TransactionDTO);
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -56,7 +55,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         },
       );
       expect(list.ok()).toBeTruthy();
-      for (const item of TransactionsListResponse.parse(await list.json())) {
+      for (const item of transactionsListResponseSchema.parse(
+        await list.json(),
+      )) {
         const deleted = await page.request.delete(
           `${backend.url}${ACCOUNT_PATH}/transactions/${item.id}`,
         );
@@ -70,9 +71,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         },
       );
       expect(categoryResponse.ok()).toBeTruthy();
-      const category = CategoriesCreateResponse.parse(
-        await categoryResponse.json(),
-      );
+      const category = CategoryDTO.parse(await categoryResponse.json());
       const categories = new ResponseBarrier();
       const history = new ResponseBarrier();
       await page.emulateMedia({ colorScheme });
@@ -136,9 +135,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           await categoryButton.click();
           const response = await saved;
           expect(response.ok()).toBeTruthy();
-          expect(
-            TransactionsGetResponse.parse(await response.json()),
-          ).toMatchObject({
+          expect(TransactionDTO.parse(await response.json())).toMatchObject({
             type,
             amount: 4,
             categoryId: category.id,

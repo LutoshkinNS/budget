@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountKeys } from "../query-keys";
+import { accountKeys } from "../account-query-keys";
 
 describe("accountKeys", () => {
   it("builds the account subtree root with the marker first", () => {

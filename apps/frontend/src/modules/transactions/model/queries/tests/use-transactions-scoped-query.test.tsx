@@ -4,18 +4,16 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_ERROR_KIND, ApiError } from "@/common/api/api-error";
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 import { getSessionContext } from "@/modules/user";
 
 import { transactionKeys } from "../../cache/transaction-keys.ts";
 import { useTransaction } from "../use-transaction.ts";
-import {
-  useTransactions,
-  useTransactionsCategorySummaryQuery,
-  useTransactionSummary,
-} from "../use-transactions.ts";
+import { useTransactionSummary } from "../use-transaction-summary.ts";
+import { useTransactions } from "../use-transactions.ts";
+import { useTransactionsCategorySummaryQuery } from "../use-transactions-category-summary.ts";
 
 let runtime: ReturnType<typeof createApiRuntime>;
 let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];

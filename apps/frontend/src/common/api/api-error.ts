@@ -62,7 +62,10 @@ export function normalizeApiError(error: unknown): ApiError {
   });
 }
 
-export function createApiHttpError(body: unknown, httpStatus: number): ApiError {
+export function createApiHttpError(
+  body: unknown,
+  httpStatus: number,
+): ApiError {
   const parsed = parseApiHttpErrorBody(body, httpStatus);
   if (httpStatus >= 500 || !parsed) {
     return new ApiError({
@@ -112,7 +115,7 @@ function parseApiHttpErrorBody(
 }
 
 function isBusinessErrorCode(value: unknown): value is BusinessErrorCodeDTO {
-  return Object.values(BUSINESS_ERROR_CODE).some((code) => code === value);
+  return BUSINESS_ERROR_CODE.safeParse(value).success;
 }
 
 export function isCancellationError(error: unknown): boolean {

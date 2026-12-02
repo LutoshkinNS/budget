@@ -4,9 +4,15 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface SubcategoryCreateDTO {
-  /** @minLength 1 */
-  name: string;
-  [key: string]: unknown;
-}
+export const subcategoryCreateDTONameMin = 1;
+
+export const SubcategoryCreateDTO = zod.object({
+  name: zod.string().min(subcategoryCreateDTONameMin),
+});
+
+export type SubcategoryCreateDTO = zod.input<typeof SubcategoryCreateDTO>;
+export type SubcategoryCreateDTOOutput = zod.output<
+  typeof SubcategoryCreateDTO
+>;

@@ -1,10 +1,7 @@
 import { expect, type Page } from "@playwright/test";
+import { z } from "zod";
 
-import {
-  CategoriesCreateResponse,
-  CategoriesListResponse,
-} from "../src/common/api/generate/categories/categories.zod.gen";
-import { TransactionsGetResponse } from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/category-usage-fixture";
 
@@ -16,6 +13,7 @@ test.use({
 });
 
 type CategoryType = "income" | "expense";
+const categoriesListResponseSchema = z.array(CategoryDTO);
 
 async function setup(
   page: Page,
@@ -43,7 +41,7 @@ async function setup(
       { data: { type, name: `${name} ${suffix}` } },
     );
     expect(response.ok()).toBeTruthy();
-    return CategoriesCreateResponse.parse(await response.json());
+    return CategoryDTO.parse(await response.json());
   }
   const alpha = await createCategory("Альфа");
   const beta = await createCategory("Бета");
@@ -68,7 +66,7 @@ async function setup(
       },
     );
     expect(response.ok()).toBeTruthy();
-    return TransactionsGetResponse.parse(await response.json());
+    return TransactionDTO.parse(await response.json());
   }
   await createOperation(alpha.id, `Начальная операция ${suffix}`);
   const deletionDescription = `Операция Бета 1 ${suffix}`;
@@ -83,7 +81,7 @@ async function setup(
       },
     );
     expect(response.ok()).toBeTruthy();
-    return CategoriesListResponse.parse(await response.json());
+    return categoriesListResponseSchema.parse(await response.json());
   }
 
   return {

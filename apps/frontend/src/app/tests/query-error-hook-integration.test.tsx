@@ -10,10 +10,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/common/api/api-error";
+import { getAccountsListQueryKey } from "@/common/api/generate/accounts/accounts.gen";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { InvitationRedemption, useAccounts } from "@/modules/accounts";
 import { useSubcategories } from "@/modules/subcategories";
 import { getSessionContext, useMe } from "@/modules/user";
+
+import { subcategoryKeys } from "../../modules/subcategories/model/subcategory-keys";
 
 import { mountQueryTestRoot } from "./mount-query-test-root";
 import { QueryTestRoot } from "./query-test-root";
@@ -72,10 +75,37 @@ describe("domain hooks keep local initial errors and share background errors", (
     expect(screen.queryByRole("button", { name: "×" })).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("[]")).toBeTruthy();
+    expect(root.client.getQueryData(getAccountsListQueryKey())).toBeUndefined();
+
     fetchMock.mockResolvedValueOnce(Response.json([{ id: 7 }]));
     fireEvent.click(screen.getByRole("button", { name: "Refresh accounts" }));
+    await waitFor(() => {
+      expect(
+        root.client.getQueryState(getAccountsListQueryKey())?.error,
+      ).toBeInstanceOf(ApiError);
+    });
+    expect(
+      root.client.getQueryState(getAccountsListQueryKey())?.error,
+    ).toMatchObject({ kind: "invalid-response", statusCode: 200 });
+    expect(root.client.getQueryData(getAccountsListQueryKey())).toBeUndefined();
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
+
+    root.client.setQueryData(getAccountsListQueryKey(), [
+      {
+        id: 6,
+        name: "Счёт",
+        initialBalance: 0,
+        ownerId: 1,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      },
+    ]);
+    await screen.findByText(
+      '[{"id":6,"name":"Счёт","initialBalance":0,"ownerId":1,"createdAt":"2026-10-01T00:00:00.000Z"}]',
+    );
+    root.client.setQueryData(getAccountsListQueryKey(), [{ id: 7 }]);
     await screen.findByText("Некорректные данные");
     expect(screen.getByText('[{"id":7}]')).toBeTruthy();
+
     fetchMock.mockResolvedValueOnce(
       Response.json(errorPayload, { status: 400 }),
     );
@@ -99,6 +129,7 @@ describe("domain hooks keep local initial errors and share background errors", (
   it("keeps scoped subcategory return validation while sharing one background failure", async () => {
     const root = mount();
     seedProfile(root.client);
+    const subcategoriesKey = subcategoryKeys.list(42, 3);
     function Subcategories() {
       const query = useSubcategories(3);
       useSubcategories(3);
@@ -106,11 +137,29 @@ describe("domain hooks keep local initial errors and share background errors", (
     }
     fetchMock.mockResolvedValueOnce(Response.json([{ id: 7 }]));
     root.rerenderChildren(<Subcategories />);
-    await screen.findByText("Некорректные данные");
+    await waitFor(() => {
+      expect(root.client.getQueryState(subcategoriesKey)?.error).toBeInstanceOf(
+        ApiError,
+      );
+    });
+    expect(root.client.getQueryState(subcategoriesKey)?.error).toMatchObject({
+      kind: "invalid-response",
+      statusCode: 200,
+    });
+    expect(root.client.getQueryData(subcategoriesKey)).toBeUndefined();
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
     expect(screen.getByText("[]")).toBeTruthy();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "/api/v1/accounts/42/categories/3/subcategories",
     ]);
+
+    root.client.setQueryData(subcategoriesKey, [
+      { id: 8, categoryId: 3, name: "Подкатегория" },
+    ]);
+    await screen.findByText('[{"id":8,"categoryId":3,"name":"Подкатегория"}]');
+    root.client.setQueryData(subcategoriesKey, [{ id: 7 }]);
+    await screen.findByText("Некорректные данные");
+
     fetchMock.mockResolvedValueOnce(
       Response.json(errorPayload, { status: 400 }),
     );

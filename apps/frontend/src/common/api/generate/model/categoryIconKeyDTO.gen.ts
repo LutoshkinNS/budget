@@ -4,29 +4,30 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export type CategoryIconKeyDTO =
-  (typeof CategoryIconKeyDTO)[keyof typeof CategoryIconKeyDTO];
+export const CategoryIconKeyDTO = zod.enum([
+  "groceries",
+  "meals",
+  "clothes",
+  "sport",
+  "car",
+  "home",
+  "leisure",
+  "mobile",
+  "internet",
+  "gifts",
+  "public-transport",
+  "pets",
+  "subscriptions",
+  "games",
+  "education",
+  "travel",
+  "taxi",
+  "apartment",
+  "health",
+  "beauty",
+]);
 
-export const CategoryIconKeyDTO = {
-  groceries: "groceries",
-  meals: "meals",
-  clothes: "clothes",
-  sport: "sport",
-  car: "car",
-  home: "home",
-  leisure: "leisure",
-  mobile: "mobile",
-  internet: "internet",
-  gifts: "gifts",
-  "public-transport": "public-transport",
-  pets: "pets",
-  subscriptions: "subscriptions",
-  games: "games",
-  education: "education",
-  travel: "travel",
-  taxi: "taxi",
-  apartment: "apartment",
-  health: "health",
-  beauty: "beauty",
-} as const;
+export type CategoryIconKeyDTO = zod.input<typeof CategoryIconKeyDTO>;
+export type CategoryIconKeyDTOOutput = zod.output<typeof CategoryIconKeyDTO>;

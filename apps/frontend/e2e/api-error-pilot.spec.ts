@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
+import { CategoryDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
 
@@ -44,9 +44,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         data: { type, name: names[type] },
       });
       expect(response.status()).toBe(200);
-      expect(CategoriesCreateResponse.parse(await response.json()).name).toBe(
-        names[type],
-      );
+      expect(CategoryDTO.parse(await response.json()).name).toBe(names[type]);
     }
 
     let invalidExpense = false;

@@ -4,8 +4,11 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface IdObjDTO {
-  id: number;
-  [key: string]: unknown;
-}
+export const IdObjDTO = zod.object({
+  id: zod.int(),
+});
+
+export type IdObjDTO = zod.input<typeof IdObjDTO>;
+export type IdObjDTOOutput = zod.output<typeof IdObjDTO>;

@@ -4,8 +4,15 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface RedeemInvitationRequestDTO {
-  code: string;
-  [key: string]: unknown;
-}
+export const RedeemInvitationRequestDTO = zod.object({
+  code: zod.string(),
+});
+
+export type RedeemInvitationRequestDTO = zod.input<
+  typeof RedeemInvitationRequestDTO
+>;
+export type RedeemInvitationRequestDTOOutput = zod.output<
+  typeof RedeemInvitationRequestDTO
+>;

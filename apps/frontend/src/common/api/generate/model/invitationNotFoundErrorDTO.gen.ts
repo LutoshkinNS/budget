@@ -4,13 +4,28 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
-import type { InvitationNotFoundErrorDTOCode } from "./invitationNotFoundErrorDTOCode.gen";
-import type { InvitationNotFoundErrorDTOStatusCode } from "./invitationNotFoundErrorDTOStatusCode.gen";
+import * as zod from "zod";
 
-export type InvitationNotFoundErrorDTO = ErrorDTODTO & {
-  code: InvitationNotFoundErrorDTOCode;
-  message: string;
-  statusCode: InvitationNotFoundErrorDTOStatusCode;
-  [key: string]: unknown;
-};
+export const invitationNotFoundErrorDTOTwoMessageDefault = `\u041F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \u0438\u043B\u0438 \u0443\u0436\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u043E.`;
+export const InvitationNotFoundErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod.enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"]),
+  })
+  .and(
+    zod.object({
+      code: zod.enum(["INVITATION_NOT_FOUND"]),
+      message: zod
+        .string()
+        .default(invitationNotFoundErrorDTOTwoMessageDefault),
+      statusCode: zod.literal(404),
+    }),
+  );
+
+export type InvitationNotFoundErrorDTO = zod.input<
+  typeof InvitationNotFoundErrorDTO
+>;
+export type InvitationNotFoundErrorDTOOutput = zod.output<
+  typeof InvitationNotFoundErrorDTO
+>;

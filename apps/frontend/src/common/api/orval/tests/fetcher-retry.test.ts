@@ -1,22 +1,25 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
-import { fetcher } from "../fetcher.ts";
+import { createApiTransport } from "../../api-transport.ts";
+import { schemaFetcher } from "../orval-fetcher.ts";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+const PATH = {
+  refresh: "/api/v1/auth/refresh",
+  transactions: "/api/v1/accounts/42/transactions?from=2026-10-01",
+} as const;
+const transactionListSchema = z.array(z.object({ id: z.number() }));
 
-describe("fetcher 401 retry", () => {
+describe("schemaFetcher 401 retry", () => {
   it("retries the original account-scoped URL after a delayed refresh", async () => {
     const calls: string[] = [];
     let resolveRefresh: ((response: Response) => void) | undefined;
-    vi.stubGlobal(
-      "fetch",
+    const transport = createApiTransport(
       vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
         const url = String(input);
         calls.push(url);
 
-        if (url === "/api/v1/auth/refresh") {
+        if (url === PATH.refresh) {
           return new Promise<Response>((resolve) => {
             resolveRefresh = resolve;
           });
@@ -30,17 +33,15 @@ describe("fetcher 401 retry", () => {
       }),
     );
 
-    const requestUrl = "/api/v1/accounts/42/transactions?from=2026-10-01";
-    const pending = fetcher<Array<{ id: number }>>(requestUrl);
-    await vi.waitFor(() => expect(calls).toContain("/api/v1/auth/refresh"));
+    const pending = schemaFetcher(PATH.transactions, {
+      schema: transactionListSchema,
+      transport,
+    });
+    await vi.waitFor(() => expect(calls).toContain(PATH.refresh));
 
     resolveRefresh?.(Response.json({ success: true }));
     expect(await pending).toEqual([{ id: 1 }]);
 
-    expect(calls).toEqual([
-      requestUrl,
-      "/api/v1/auth/refresh",
-      requestUrl,
-    ]);
+    expect(calls).toEqual([PATH.transactions, PATH.refresh, PATH.transactions]);
   });
 });

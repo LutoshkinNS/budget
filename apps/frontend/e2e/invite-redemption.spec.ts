@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { AuthMeResponse } from "../src/common/api/generate/authentication/authentication.zod.gen";
+import { UserInfoDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/invite-fixture";
 
@@ -20,7 +20,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         url: backend.url + pathname + search,
       });
       if (pathname === "/api/v1/auth/me" && redeems > 0 && response.ok()) {
-        const profile = AuthMeResponse.parse(await response.json());
+        const profile = UserInfoDTO.parse(await response.json());
         refreshedMembership = profile.accounts.some(
           (account) => account.id === backend.targetAccountId,
         );

@@ -4,10 +4,24 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type ForbiddenErrorDTO = ErrorDTODTO & {
-  message: string;
-  statusCode: number;
-  [key: string]: unknown;
-};
+export const forbiddenErrorDTOTwoMessageDefault = `\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u043F\u0440\u0430\u0432 \u0434\u043B\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0437\u0430\u043F\u0440\u043E\u0441\u0430.`;
+export const forbiddenErrorDTOTwoStatusCodeDefault = 403;
+export const ForbiddenErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod
+      .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+      .optional(),
+  })
+  .and(
+    zod.object({
+      message: zod.string().default(forbiddenErrorDTOTwoMessageDefault),
+      statusCode: zod.number().default(forbiddenErrorDTOTwoStatusCodeDefault),
+    }),
+  );
+
+export type ForbiddenErrorDTO = zod.input<typeof ForbiddenErrorDTO>;
+export type ForbiddenErrorDTOOutput = zod.output<typeof ForbiddenErrorDTO>;

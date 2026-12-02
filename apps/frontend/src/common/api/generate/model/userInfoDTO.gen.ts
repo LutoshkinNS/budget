@@ -4,11 +4,23 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { AccountInfoDTO } from "./accountInfoDTO.gen";
+import * as zod from "zod";
 
-export interface UserInfoDTO {
-  accounts: AccountInfoDTO[];
-  /** @minimum 1 */
-  userId: number;
-  [key: string]: unknown;
-}
+export const userInfoDTOUserIdMin = 1;
+
+export const userInfoDTOAccountsItemIdMin = 1;
+
+export const UserInfoDTO = zod.object({
+  userId: zod.int().min(userInfoDTOUserIdMin),
+  accounts: zod.array(
+    zod.object({
+      id: zod.int().min(userInfoDTOAccountsItemIdMin),
+      name: zod.string(),
+      initialBalance: zod.number(),
+      isOwner: zod.boolean(),
+    }),
+  ),
+});
+
+export type UserInfoDTO = zod.input<typeof UserInfoDTO>;
+export type UserInfoDTOOutput = zod.output<typeof UserInfoDTO>;

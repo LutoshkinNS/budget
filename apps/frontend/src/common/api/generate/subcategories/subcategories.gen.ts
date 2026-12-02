@@ -21,20 +21,23 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
+import { SubcategoryDTO } from "../model";
 import type {
   ForbiddenErrorDTO,
   InternalServerErrorDTO,
   NotFoundErrorDTO,
   PayloadTooLargeErrorDTO,
   SubcategoryCreateDTO,
-  SubcategoryDTO,
   TooManyRequestsErrorDTO,
   UnauthorizedErrorDTO,
   UnsupportedMediaTypeErrorDTO,
   ValidationErrorDTO,
 } from "../model";
 
-import { fetcher } from "../../fetcher";
+import * as zod from "zod";
+
+import { schemaFetcher } from "../../orval/orval-fetcher";
+import { voidFetcher } from "../../orval/orval-fetcher";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -104,13 +107,15 @@ export const getCategorySubcategoriesListUrl = (
 export const categorySubcategoriesList = async (
   accountId: number,
   categoryId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SubcategoryDTO[]> => {
-  return fetcher<SubcategoryDTO[]>(
+  return schemaFetcher<SubcategoryDTO[]>(
     getCategorySubcategoriesListUrl(accountId, categoryId),
     {
       ...options,
       method: "GET",
+
+      schema: zod.array(SubcategoryDTO),
     },
   );
 };
@@ -146,7 +151,7 @@ export const getCategorySubcategoriesListQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -218,7 +223,7 @@ export function useCategorySubcategoriesList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -252,7 +257,7 @@ export function useCategorySubcategoriesList<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -278,7 +283,7 @@ export function useCategorySubcategoriesList<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -304,7 +309,7 @@ export function useCategorySubcategoriesList<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -352,9 +357,9 @@ export const categorySubcategoriesCreate = async (
   accountId: number,
   categoryId: number,
   subcategoryCreateDTO: SubcategoryCreateDTO,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SubcategoryDTO> => {
-  return fetcher<SubcategoryDTO>(
+  return schemaFetcher<SubcategoryDTO>(
     getCategorySubcategoriesCreateUrl(accountId, categoryId),
     {
       ...options,
@@ -364,6 +369,7 @@ export const categorySubcategoriesCreate = async (
         options?.headers,
       ),
       body: JSON.stringify(subcategoryCreateDTO),
+      schema: SubcategoryDTO,
     },
   );
 };
@@ -389,7 +395,7 @@ export const getCategorySubcategoriesCreateMutationOptions = <
     CategorySubcategoriesCreateMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof schemaFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof categorySubcategoriesCreate>>,
   TError,
@@ -460,7 +466,7 @@ export const useCategorySubcategoriesCreate = <
       CategorySubcategoriesCreateMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
@@ -486,13 +492,15 @@ export const categorySubcategoriesGet = async (
   accountId: number,
   categoryId: number,
   subcategoryId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SubcategoryDTO> => {
-  return fetcher<SubcategoryDTO>(
+  return schemaFetcher<SubcategoryDTO>(
     getCategorySubcategoriesGetUrl(accountId, categoryId, subcategoryId),
     {
       ...options,
       method: "GET",
+
+      schema: SubcategoryDTO,
     },
   );
 };
@@ -531,7 +539,7 @@ export const getCategorySubcategoriesGetQueryOptions = <
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
@@ -606,7 +614,7 @@ export function useCategorySubcategoriesGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
@@ -641,7 +649,7 @@ export function useCategorySubcategoriesGet<
         >,
         "initialData"
       >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -668,7 +676,7 @@ export function useCategorySubcategoriesGet<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -695,7 +703,7 @@ export function useCategorySubcategoriesGet<
         TData
       >
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof schemaFetcher>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
@@ -752,9 +760,9 @@ export const categorySubcategoriesDelete = async (
   accountId: number,
   categoryId: number,
   subcategoryId: number,
-  options?: Parameters<typeof fetcher>[1],
+  options?: Parameters<typeof voidFetcher>[1],
 ): Promise<void> => {
-  return fetcher<void>(
+  return voidFetcher<void>(
     getCategorySubcategoriesDeleteUrl(accountId, categoryId, subcategoryId),
     {
       ...options,
@@ -783,7 +791,7 @@ export const getCategorySubcategoriesDeleteMutationOptions = <
     CategorySubcategoriesDeleteMutationVariables,
     TContext
   >;
-  request?: SecondParameter<typeof fetcher>;
+  request?: SecondParameter<typeof voidFetcher>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof categorySubcategoriesDelete>>,
   TError,
@@ -852,7 +860,7 @@ export const useCategorySubcategoriesDelete = <
       CategorySubcategoriesDeleteMutationVariables,
       TContext
     >;
-    request?: SecondParameter<typeof fetcher>;
+    request?: SecondParameter<typeof voidFetcher>;
   },
   queryClient?: QueryClient,
 ): UseMutationResult<

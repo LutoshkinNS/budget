@@ -4,16 +4,21 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface LoginRequestDTO {
-  /** @minimum 1 */
-  auth_date: number;
-  first_name: string;
-  hash: string;
-  /** @minimum 1 */
-  id: number;
-  last_name?: string;
-  photo_url?: string;
-  username?: string;
-  [key: string]: unknown;
-}
+export const loginRequestDTOIdMin = 1;
+
+export const loginRequestDTOAuthDateMin = 1;
+
+export const LoginRequestDTO = zod.object({
+  id: zod.int().min(loginRequestDTOIdMin),
+  first_name: zod.string(),
+  last_name: zod.string().optional(),
+  username: zod.string().optional(),
+  photo_url: zod.string().optional(),
+  auth_date: zod.int().min(loginRequestDTOAuthDateMin),
+  hash: zod.string(),
+});
+
+export type LoginRequestDTO = zod.input<typeof LoginRequestDTO>;
+export type LoginRequestDTOOutput = zod.output<typeof LoginRequestDTO>;

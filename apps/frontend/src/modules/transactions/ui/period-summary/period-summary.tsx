@@ -9,7 +9,7 @@ import {
   type PeriodDateRange,
   PERIODS,
 } from "../../model/period.ts";
-import { useTransactionSummary } from "../../model/queries/use-transactions.ts";
+import { useTransactionSummary } from "../../model/queries/use-transaction-summary.ts";
 
 import s from "./period-summary.module.css";
 

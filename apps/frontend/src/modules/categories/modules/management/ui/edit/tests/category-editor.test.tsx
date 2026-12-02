@@ -90,7 +90,7 @@ describe("CategoryEditor", () => {
     mocks.mutateAsync.mockRejectedValue(new ApiError({
       kind: API_ERROR_KIND.http,
       statusCode: 409,
-      code: BusinessErrorCodeDTO.CATEGORY_ALREADY_EXISTS,
+      code: BusinessErrorCodeDTO.enum.CATEGORY_ALREADY_EXISTS,
       message: "Категория уже существует.",
     }));
     fireEvent.change(name, { target: { value: "Занято" } });
@@ -181,3 +181,4 @@ describe("CategoryEditor", () => {
     ).toBe(true);
   });
 });
+

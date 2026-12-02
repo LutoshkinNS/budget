@@ -1,12 +1,16 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { CancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CancelledError,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import {
   authMe,
   getAuthMeQueryKey,
 } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { AuthMeResponse } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
-import type { UserInfoDTO } from "@/common/api/generate/model";
+import { UserInfoDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 
 import {
   getSessionContext,
@@ -20,6 +24,7 @@ function invalidAuthMeError(): Error {
 
 export function useMe() {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
   const sessionSnapshot = useSyncExternalStore(
     session.subscribe,
@@ -29,18 +34,17 @@ export function useMe() {
   const query = useQuery<UserInfoDTO, Error>({
     queryKey: getAuthMeQueryKey(),
     meta: { queryErrorNotification: false },
-    enabled:
-      sessionSnapshot.phase !== "login-pending",
+    enabled: sessionSnapshot.phase !== "login-pending",
     queryFn: async ({ signal }) => {
       const token = session.captureRead();
       if (!token || signal.aborted) throw new CancelledError();
 
       try {
-        const response = await authMe({ signal });
+        const response = await authMe({ signal, transport });
         if (signal.aborted || !session.isCurrent(token)) {
           throw new CancelledError();
         }
-        const validation = AuthMeResponse.safeParse(response);
+        const validation = UserInfoDTO.safeParse(response);
         if (!validation.success) throw invalidAuthMeError();
 
         const previousLifetime = session.getSnapshot().privateLifetime;
@@ -78,7 +82,7 @@ export function useMe() {
   });
 
   const validation = useMemo(
-    () => AuthMeResponse.safeParse(query.data),
+    () => UserInfoDTO.safeParse(query.data),
     [query.data],
   );
   const admittedData = validation.success ? validation.data : null;
@@ -90,7 +94,8 @@ export function useMe() {
       ? admittedData
       : null;
   const invalidCachedData = query.data !== undefined && !validation.success;
-  const error = query.error ?? (invalidCachedData ? invalidAuthMeError() : null);
+  const error =
+    query.error ?? (invalidCachedData ? invalidAuthMeError() : null);
   const isError = query.isError || invalidCachedData;
 
   return {

@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 import { deferred } from "@/common/api/tests/deferred";
 
 import { INVITE_CODE_KEY } from "../../model/constants";
@@ -126,6 +127,7 @@ describe("ByTelegram", () => {
       expect(reportAuthEvent).toHaveBeenCalledWith(
         "login_succeeded",
         expect.objectContaining({ attemptId: expect.any(String) }),
+        expect.objectContaining({ transport: expect.anything() }),
       );
     } finally {
       request.resolve(success());
@@ -211,6 +213,7 @@ describe("ByTelegram", () => {
       expect(client.getQueryData(["new-route"])).toBe("keep");
       expect(reportAuthEvent).not.toHaveBeenCalledWith(
         "login_succeeded",
+        expect.anything(),
         expect.anything(),
       );
     } finally {

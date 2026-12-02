@@ -4,15 +4,21 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { TransactionUpdateDTOType } from "./transactionUpdateDTOType.gen";
+import * as zod from "zod";
 
-export interface TransactionUpdateDTO {
-  /** @minimum 0.01 */
-  amount: number;
-  /** @minimum 1 */
-  categoryId: number;
-  date: string;
-  description?: string | null;
-  type: TransactionUpdateDTOType;
-  [key: string]: unknown;
-}
+export const transactionUpdateDTOAmountMin = 0.01;
+
+export const transactionUpdateDTOCategoryIdMin = 1;
+
+export const TransactionUpdateDTO = zod.object({
+  amount: zod.number().min(transactionUpdateDTOAmountMin),
+  categoryId: zod.int().min(transactionUpdateDTOCategoryIdMin),
+  type: zod.enum(["income", "expense"]),
+  description: zod.union([zod.string(), zod.null()]).optional(),
+  date: zod.iso.datetime({ offset: true }),
+});
+
+export type TransactionUpdateDTO = zod.input<typeof TransactionUpdateDTO>;
+export type TransactionUpdateDTOOutput = zod.output<
+  typeof TransactionUpdateDTO
+>;

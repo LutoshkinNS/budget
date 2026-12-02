@@ -4,8 +4,16 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export type TransactionsSummaryParams = {
-  from: string;
-  to: string;
-};
+export const TransactionsSummaryParams = zod.object({
+  from: zod.iso.datetime({ offset: true }),
+  to: zod.iso.datetime({ offset: true }),
+});
+
+export type TransactionsSummaryParams = zod.input<
+  typeof TransactionsSummaryParams
+>;
+export type TransactionsSummaryParamsOutput = zod.output<
+  typeof TransactionsSummaryParams
+>;

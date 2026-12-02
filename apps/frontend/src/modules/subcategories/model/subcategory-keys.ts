@@ -1,4 +1,4 @@
-import { accountKeys } from "@/common/api/query-keys";
+import { accountKeys } from "@/common/api/cache/account-query-keys";
 
 export const subcategoryKeys = {
   all: (accountId: number) =>

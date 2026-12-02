@@ -3,9 +3,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 import { useCategories } from "@/modules/categories";
 
 import { useTransactions } from "../../queries/use-transactions.ts";

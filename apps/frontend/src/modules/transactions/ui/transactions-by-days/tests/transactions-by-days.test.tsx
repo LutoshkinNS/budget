@@ -10,10 +10,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
 import type { TransactionDTO, UserInfoDTO } from "@/common/api/generate/model";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 import { NotificationsContext } from "@/common/lib/notifications/model/use-notifications.ts";
 
 import { transactionKeys } from "../../../model/cache/transaction-keys.ts";

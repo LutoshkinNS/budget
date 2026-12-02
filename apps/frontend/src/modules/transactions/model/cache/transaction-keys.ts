@@ -1,9 +1,9 @@
+import { accountKeys } from "@/common/api/cache/account-query-keys";
 import type {
   TransactionsCategorySummaryParams,
   TransactionsListParams,
   TransactionsSummaryParams,
 } from "@/common/api/generate/model";
-import { accountKeys } from "@/common/api/query-keys";
 
 export const transactionKeys = {
   all: (accountId: number) =>

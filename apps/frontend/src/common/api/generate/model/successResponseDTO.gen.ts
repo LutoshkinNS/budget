@@ -4,8 +4,11 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface SuccessResponseDTO {
-  success: boolean;
-  [key: string]: unknown;
-}
+export const SuccessResponseDTO = zod.object({
+  success: zod.boolean(),
+});
+
+export type SuccessResponseDTO = zod.input<typeof SuccessResponseDTO>;
+export type SuccessResponseDTOOutput = zod.output<typeof SuccessResponseDTO>;

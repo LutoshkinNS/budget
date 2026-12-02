@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
+import { CategoryDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
 
@@ -53,9 +53,7 @@ test("reports open real category operations and keep close usable during reads",
     },
   );
   expect(categoryResponse.ok()).toBeTruthy();
-  const category = CategoriesCreateResponse.parse(
-    await categoryResponse.json(),
-  );
+  const category = CategoryDTO.parse(await categoryResponse.json());
   expect(
     (
       await page.request.post(backend.url + "/api/v1/accounts/1/transactions", {

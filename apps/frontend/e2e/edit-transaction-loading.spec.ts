@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
-import { TransactionsGetResponse } from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
 
@@ -38,9 +37,7 @@ test("edit saves once and redirects before background reads finish", async ({
     },
   );
   expect(categoryResponse.ok()).toBeTruthy();
-  const category = CategoriesCreateResponse.parse(
-    await categoryResponse.json(),
-  );
+  const category = CategoryDTO.parse(await categoryResponse.json());
   const created = await page.request.post(
     backend.url + "/api/v1/accounts/1/transactions",
     {
@@ -54,7 +51,7 @@ test("edit saves once and redirects before background reads finish", async ({
     },
   );
   expect(created.ok()).toBeTruthy();
-  const transaction = TransactionsGetResponse.parse(await created.json());
+  const transaction = TransactionDTO.parse(await created.json());
   const detail = new ResponseBarrier();
   const categories = new ResponseBarrier();
   const patch = new ResponseBarrier();
@@ -143,15 +140,13 @@ test("edit saves once and redirects before background reads finish", async ({
       backend.url + `/api/v1/accounts/1/transactions/${transaction.id}`,
     );
     expect(persisted.ok()).toBeTruthy();
-    expect(TransactionsGetResponse.parse(await persisted.json())).toMatchObject(
-      {
-        description: "Сохранённый черновик",
-        categoryId: category.id,
-        amount: 25,
-        type: "expense",
-        date: transaction.date,
-      },
-    );
+    expect(TransactionDTO.parse(await persisted.json())).toMatchObject({
+      description: "Сохранённый черновик",
+      categoryId: category.id,
+      amount: 25,
+      type: "expense",
+      date: transaction.date,
+    });
   } finally {
     detail.release();
     categories.release();

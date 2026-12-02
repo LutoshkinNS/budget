@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CancelledError, useQueryClient } from "@tanstack/react-query";
 
 import {
+  accountsRedeemInvitation,
   getAccountsListQueryKey,
   useAccountsRedeemInvitation,
 } from "@/common/api/generate/accounts/accounts.gen.ts";
-import { AccountsRedeemInvitationResponse } from "@/common/api/generate/accounts/accounts.zod.gen.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken, useMe } from "@/modules/user";
 
 type Phase = "checking" | "redeeming" | "refreshing" | "error" | "complete";
@@ -19,6 +20,7 @@ type WorkflowOwner = {
 
 export function useInvitationRedemption(code: string) {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
   const {
     data: me,
@@ -28,7 +30,20 @@ export function useInvitationRedemption(code: string) {
     error,
     refetch,
   } = useMe();
-  const mutation = useAccountsRedeemInvitation({ mutation: { retry: false } });
+  const mutation = useAccountsRedeemInvitation({
+    mutation: {
+      retry: false,
+      mutationFn: ({ data }) =>
+        accountsRedeemInvitation(data, {
+          transport,
+          responseRefinement: (response) =>
+            typeof response === "object" &&
+            response !== null &&
+            "code" in response &&
+            response.code === data.code,
+        }),
+    },
+  });
   const [phase, setPhase] = useState<Phase>("checking");
   const [message, setMessage] = useState<string>();
   const redeemedAccountId = useRef<number | undefined>(undefined);
@@ -85,12 +100,8 @@ export function useInvitationRedemption(code: string) {
       setMessage(undefined);
       try {
         const response = await mutation.mutateAsync({ data: { code } });
-        const result = AccountsRedeemInvitationResponse.safeParse(response);
-        if (!result.success || result.data.code !== code) {
-          throw new Error("Не удалось подтвердить приглашение.");
-        }
         if (!isApplicable(attemptOwner, actorId, token)) return;
-        redeemedAccountId.current = result.data.accountId;
+        redeemedAccountId.current = response.accountId;
 
         setPhase("refreshing");
         await queryClient.cancelQueries({
@@ -102,7 +113,7 @@ export function useInvitationRedemption(code: string) {
         const refreshed = await refetch({ throwOnError: true });
         if (!isApplicable(attemptOwner, actorId, token)) return;
         const hasAccount = refreshed.data?.accounts.some(
-          (account) => account.id === result.data.accountId,
+          (account) => account.id === response.accountId,
         );
         if (!refreshed.isSuccess || !hasAccount) {
           throw new Error(
@@ -116,7 +127,7 @@ export function useInvitationRedemption(code: string) {
         if (!isApplicable(attemptOwner, actorId, token)) return;
         setPhase("complete");
         completionOwner.current = attemptOwner;
-        return result.data.accountId;
+        return response.accountId;
       } catch (cause) {
         if (
           !isApplicable(attemptOwner, actorId, token) ||

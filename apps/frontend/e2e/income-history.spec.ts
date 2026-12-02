@@ -1,13 +1,12 @@
 import { expect, type Page } from "@playwright/test";
+import { z } from "zod";
 
-import { CategoriesCreateResponse } from "../src/common/api/generate/categories/categories.zod.gen";
 import type { TransactionCreateDTO } from "../src/common/api/generate/model";
-import {
-  TransactionsGetResponse,
-  TransactionsListResponse,
-} from "../src/common/api/generate/transactions/transactions.zod.gen";
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
 
 import { test } from "./support/backend-fixture";
+
+const transactionsListResponseSchema = z.array(TransactionDTO);
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -26,14 +25,17 @@ async function setup(page: Page, url: string, suffix: string) {
   });
   const login = await page.request.get(url + "/api/v1/auth/dev-login");
   expect(login.ok()).toBeTruthy();
-  const existing = await page.request.get(url + "/api/v1/accounts/1/transactions", {
-    params: {
-      from: "1970-01-01T00:00:00.000Z",
-      to: "2100-01-01T00:00:00.000Z",
+  const existing = await page.request.get(
+    url + "/api/v1/accounts/1/transactions",
+    {
+      params: {
+        from: "1970-01-01T00:00:00.000Z",
+        to: "2100-01-01T00:00:00.000Z",
+      },
     },
-  });
+  );
   expect(existing.ok()).toBeTruthy();
-  for (const operation of TransactionsListResponse.parse(
+  for (const operation of transactionsListResponseSchema.parse(
     await existing.json(),
   )) {
     const deleted = await page.request.delete(
@@ -42,11 +44,14 @@ async function setup(page: Page, url: string, suffix: string) {
     expect(deleted.ok()).toBeTruthy();
   }
   async function category(type: "income" | "expense", name: string) {
-    const response = await page.request.post(url + "/api/v1/accounts/1/categories", {
-      data: { type, name: name + " " + suffix },
-    });
+    const response = await page.request.post(
+      url + "/api/v1/accounts/1/categories",
+      {
+        data: { type, name: name + " " + suffix },
+      },
+    );
     expect(response.ok()).toBeTruthy();
-    return CategoriesCreateResponse.parse(await response.json());
+    return CategoryDTO.parse(await response.json());
   }
   return {
     salary: await category("income", "Зарплата"),
@@ -60,11 +65,14 @@ async function createOperation(
   url: string,
   data: TransactionCreateDTO,
 ) {
-  const response = await page.request.post(url + "/api/v1/accounts/1/transactions", {
-    data,
-  });
+  const response = await page.request.post(
+    url + "/api/v1/accounts/1/transactions",
+    {
+      data,
+    },
+  );
   expect(response.ok()).toBeTruthy();
-  return TransactionsGetResponse.parse(await response.json());
+  return TransactionDTO.parse(await response.json());
 }
 
 async function assertMobileLayout(page: Page) {
@@ -99,14 +107,15 @@ for (const colorScheme of ["light", "dark"] as const) {
       const created = page.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&
-          new URL(response.url()).pathname === "/api/v1/accounts/1/transactions",
+          new URL(response.url()).pathname ===
+            "/api/v1/accounts/1/transactions",
       );
       await page
         .getByRole("button", { name: salary.name, exact: true })
         .click();
       const response = await created;
       expect(response.ok()).toBeTruthy();
-      const income = TransactionsGetResponse.parse(await response.json());
+      const income = TransactionDTO.parse(await response.json());
       const operation = page.getByRole("button", {
         name: new RegExp(salary.name + ".*Доход"),
       });
@@ -185,9 +194,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       const persisted = await page.request.get(
         backend.url + "/api/v1/accounts/1/transactions/" + income.id,
       );
-      expect(
-        TransactionsGetResponse.parse(await persisted.json()),
-      ).toMatchObject({
+      expect(TransactionDTO.parse(await persisted.json())).toMatchObject({
         type: "income",
         amount: 1500.5,
         categoryId: bonus.id,
@@ -258,7 +265,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         .getByRole("button", { name: "Сохранить", exact: true })
         .click();
       expect(
-        TransactionsGetResponse.parse(await (await expenseSaved).json()),
+        TransactionDTO.parse(await (await expenseSaved).json()),
       ).toMatchObject({ type: "expense", amount: 400 });
       await page.getByRole("link", { name: "Расходы", exact: true }).click();
       await expect(expenseRow).toContainText("-400 ₽");

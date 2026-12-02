@@ -1,11 +1,10 @@
-import { API_OPERATION_TRANSACTIONS_GET } from "@/common/api/api-observation.ts";
-import { useApiRuntime } from "@/common/api/api-runtime-context.tsx";
+import { TransactionDTO } from "@/common/api/generate/model";
 import { useTransactionsGet } from "@/common/api/generate/transactions/transactions.gen.ts";
-import { TransactionsGetResponse } from "@/common/api/generate/transactions/transactions.zod.gen.ts";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useCurrentAccountId } from "@/modules/user";
 
 import { transactionKeys } from "../cache/transaction-keys.ts";
-import { requestTransactionDetail } from "../endpoints/transaction-detail-endpoint.ts";
+import { matchesTransactionScope } from "../matches-transaction-scope.ts";
 
 export function useTransaction(transactionId: number) {
   const { transport } = useApiRuntime();
@@ -25,26 +24,18 @@ export function useTransaction(transactionId: number) {
             queryKey: transactionKeys.detail(accountId, transactionId),
           }),
         enabled: hasAccount && isValidTransactionId,
-        meta: { operation: API_OPERATION_TRANSACTIONS_GET },
-        queryFn: async ({ signal }) => {
-          if (accountId === undefined || !isValidTransactionId) {
-            throw new Error("Transaction query is disabled");
-          }
-
-          const data = await requestTransactionDetail(
-            transport,
-            accountId,
-            transactionId,
-            signal,
-          );
-
-          return { ...data, description: data.description ?? null };
-        },
+      },
+      request: {
+        transport,
+        precondition: () => accountId != null && isValidTransactionId,
+        responseRefinement: (response) =>
+          accountId !== undefined &&
+          matchesTransactionScope(response, accountId, transactionId),
       },
     },
   );
 
-  const validation = TransactionsGetResponse.safeParse(query.data);
+  const validation = TransactionDTO.safeParse(query.data);
   const hasValidData =
     hasAccount &&
     isValidTransactionId &&

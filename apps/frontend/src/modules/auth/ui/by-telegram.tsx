@@ -1,9 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { AuthLoginBody } from "@/common/api/generate/authentication/authentication.zod.gen.ts";
+import { LoginRequestDTO } from "@/common/api/generate/model";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useNotifications } from "@/common/lib/notifications";
 import { getSessionContext } from "@/modules/user";
 
@@ -28,6 +35,7 @@ export function ByTelegram() {
   const authInProgressRef = useRef(false);
   const [showFallback, setShowFallback] = useState(false);
   const { login, devLogin, isPending, error } = useLogin();
+  const { transport } = useApiRuntime();
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -35,17 +43,26 @@ export function ByTelegram() {
   const addNotificationRef = useRef(addNotification);
   const queryClientRef = useRef(queryClient);
   const navigateRef = useRef(navigate);
+  const transportRef = useRef(transport);
+  const reportEvent = useCallback(
+    (
+      event: Parameters<typeof reportAuthEvent>[0],
+      options: Parameters<typeof reportAuthEvent>[1] = {},
+    ) => reportAuthEvent(event, options, { transport: transportRef.current }),
+    [],
+  );
 
   useEffect(() => {
-    void reportAuthEvent("page_loaded");
-  }, []);
+    void reportEvent("page_loaded");
+  }, [reportEvent]);
 
   useLayoutEffect(() => {
     loginRef.current = login;
     addNotificationRef.current = addNotification;
     queryClientRef.current = queryClient;
     navigateRef.current = navigate;
-  }, [login, addNotification, queryClient, navigate]);
+    transportRef.current = transport;
+  }, [login, addNotification, queryClient, navigate, transport]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -60,35 +77,35 @@ export function ByTelegram() {
       authInProgressRef.current = true;
       const attemptId = crypto.randomUUID();
       const eventOptions = { attemptId };
-      void reportAuthEvent("auth_callback", eventOptions);
+      void reportEvent("auth_callback", eventOptions);
       setShowFallback(false);
 
-      const validation = AuthLoginBody.safeParse(user);
+      const validation = LoginRequestDTO.safeParse(user);
       if (!validation.success) {
         addNotificationRef.current({
           id: "telegram-auth-error",
           title: "Telegram auth error",
           message: z.prettifyError(validation.error),
         });
-        void reportAuthEvent("login_failed", eventOptions);
+        void reportEvent("login_failed", eventOptions);
         authInProgressRef.current = false;
         return;
       }
 
-      void reportAuthEvent("login_started", eventOptions);
+      void reportEvent("login_started", eventOptions);
       try {
         const result = await loginRef.current(validation.data);
         if (!activeRef.current) return;
         if (result.status !== "accepted") {
           if (result.status === "failed") {
-            void reportAuthEvent("login_failed", eventOptions);
+            void reportEvent("login_failed", eventOptions);
           }
           return;
         }
 
         const session = getSessionContext(queryClientRef.current);
         if (!session.isCurrent(result.token)) return;
-        void reportAuthEvent("login_succeeded", eventOptions);
+        void reportEvent("login_succeeded", eventOptions);
 
         const pendingCode = sessionStorage.getItem(INVITE_CODE_KEY);
         if (
@@ -105,7 +122,7 @@ export function ByTelegram() {
           await navigateRef.current({ to: "/" });
         }
       } catch {
-        if (activeRef.current) void reportAuthEvent("login_failed", eventOptions);
+        if (activeRef.current) void reportEvent("login_failed", eventOptions);
       } finally {
         authInProgressRef.current = false;
       }
@@ -133,7 +150,7 @@ export function ByTelegram() {
           timeoutId = undefined;
         }
         setShowFallback(false);
-        void reportAuthEvent("widget_script_loaded");
+        void reportEvent("widget_script_loaded");
       };
       const handleScriptFailed = () => {
         if (timeoutId !== undefined) {
@@ -141,13 +158,16 @@ export function ByTelegram() {
           timeoutId = undefined;
         }
         setShowFallback(true);
-        void reportAuthEvent("widget_script_failed");
+        void reportEvent("widget_script_failed");
       };
 
       script.addEventListener("load", handleScriptLoaded);
       script.addEventListener("error", handleScriptFailed);
       container.appendChild(script);
-      timeoutId = window.setTimeout(() => setShowFallback(true), TELEGRAM_WIDGET_TIMEOUT_MS);
+      timeoutId = window.setTimeout(
+        () => setShowFallback(true),
+        TELEGRAM_WIDGET_TIMEOUT_MS,
+      );
     }
 
     return () => {
@@ -158,7 +178,7 @@ export function ByTelegram() {
       }
       if (script && container.contains(script)) container.removeChild(script);
     };
-  }, []);
+  }, [reportEvent]);
 
   async function handleDevLogin() {
     const result = await devLogin();
@@ -171,7 +191,11 @@ export function ByTelegram() {
     <div className={s.container}>
       <div ref={containerRef} />
       {isPending && <p role="status">Выполняется вход…</p>}
-      {error && <p role="alert">Не удалось войти. Проверьте данные и попробуйте ещё раз.</p>}
+      {error && (
+        <p role="alert">
+          Не удалось войти. Проверьте данные и попробуйте ещё раз.
+        </p>
+      )}
       {showFallback && (
         <div className={s.fallback} role="status">
           <p>Не получается войти через Telegram?</p>

@@ -1,10 +1,10 @@
 import type { PropsWithChildren } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createAppQueryClient } from "@/common/api/app-query";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 
 import { categoryKeys } from "../../../../model/category-keys";
 import { useUpdateCategory } from "../use-update-category";
@@ -36,9 +36,16 @@ it("invalidates own cache after renaming and reports the scope to the composer",
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 3, name: "Новое имя" }), {
-        status: 200,
-      }),
+      new Response(
+        JSON.stringify({
+          id: 3,
+          accountId: 42,
+          name: "Новое имя",
+          type: "expense",
+          iconKey: null,
+        }),
+        { status: 200 },
+      ),
     ),
   );
   const { result } = renderHook(
@@ -79,9 +86,16 @@ it("awaits the composer callback before resolving the mutation scenario", async 
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 3, name: "Новое имя" }), {
-        status: 200,
-      }),
+      new Response(
+        JSON.stringify({
+          id: 3,
+          accountId: 42,
+          name: "Новое имя",
+          type: "expense",
+          iconKey: null,
+        }),
+        { status: 200 },
+      ),
     ),
   );
   const { result } = renderHook(
@@ -127,9 +141,16 @@ it("works without a callback: only the own cache is invalidated", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ id: 3, name: "Новое имя" }), {
-        status: 200,
-      }),
+      new Response(
+        JSON.stringify({
+          id: 3,
+          accountId: 42,
+          name: "Новое имя",
+          type: "expense",
+          iconKey: null,
+        }),
+        { status: 200 },
+      ),
     ),
   );
   const { result } = renderHook(() => useUpdateCategory(), {

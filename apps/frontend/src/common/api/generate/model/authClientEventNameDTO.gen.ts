@@ -4,17 +4,20 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export type AuthClientEventNameDTO =
-  (typeof AuthClientEventNameDTO)[keyof typeof AuthClientEventNameDTO];
+export const AuthClientEventNameDTO = zod.enum([
+  "page_loaded",
+  "widget_script_loaded",
+  "widget_script_failed",
+  "auth_callback",
+  "login_started",
+  "login_succeeded",
+  "login_failed",
+  "session_confirmed",
+]);
 
-export const AuthClientEventNameDTO = {
-  page_loaded: "page_loaded",
-  widget_script_loaded: "widget_script_loaded",
-  widget_script_failed: "widget_script_failed",
-  auth_callback: "auth_callback",
-  login_started: "login_started",
-  login_succeeded: "login_succeeded",
-  login_failed: "login_failed",
-  session_confirmed: "session_confirmed",
-} as const;
+export type AuthClientEventNameDTO = zod.input<typeof AuthClientEventNameDTO>;
+export type AuthClientEventNameDTOOutput = zod.output<
+  typeof AuthClientEventNameDTO
+>;

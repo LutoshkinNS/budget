@@ -4,10 +4,15 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { BusinessErrorCodeDTO } from "./businessErrorCodeDTO.gen";
+import * as zod from "zod";
 
-export interface ErrorDTODTO {
-  code?: BusinessErrorCodeDTO;
-  message: string;
-  statusCode: number;
-}
+export const ErrorDTODTO = zod.object({
+  statusCode: zod.number(),
+  message: zod.string(),
+  code: zod
+    .enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"])
+    .optional(),
+});
+
+export type ErrorDTODTO = zod.input<typeof ErrorDTODTO>;
+export type ErrorDTODTOOutput = zod.output<typeof ErrorDTODTO>;

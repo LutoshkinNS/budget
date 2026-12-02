@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { useCategoriesDelete } from "@/common/api/generate/categories/categories.gen.ts";
-import { CategoriesDeleteParams } from "@/common/api/generate/categories/categories.zod.gen.ts";
+import { CategoriesDeleteParams } from "@/common/api/generate/params/categories/categories.zod.gen.ts";
+import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { errorHandler } from "@/common/lib/error-handler/error-handler.ts";
 import { requireCurrentAccountId } from "@/modules/user";
 
@@ -12,7 +13,9 @@ import { deleteCategoryFormDataSchema } from "./schemas.ts";
 
 export function useDeleteCategory() {
   const queryClient = useQueryClient();
+  const { transport } = useApiRuntime();
   const mutation = useCategoriesDelete({
+    request: { transport },
     mutation: {
       meta: { localFeedback: true },
       onSuccess: (_data, variables) => {

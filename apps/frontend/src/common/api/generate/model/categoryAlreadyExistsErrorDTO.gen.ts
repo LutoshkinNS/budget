@@ -4,13 +4,28 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
-import type { CategoryAlreadyExistsErrorDTOCode } from "./categoryAlreadyExistsErrorDTOCode.gen";
-import type { CategoryAlreadyExistsErrorDTOStatusCode } from "./categoryAlreadyExistsErrorDTOStatusCode.gen";
-import type { ErrorDTODTO } from "./errorDTODTO.gen";
+import * as zod from "zod";
 
-export type CategoryAlreadyExistsErrorDTO = ErrorDTODTO & {
-  code: CategoryAlreadyExistsErrorDTOCode;
-  message: string;
-  statusCode: CategoryAlreadyExistsErrorDTOStatusCode;
-  [key: string]: unknown;
-};
+export const categoryAlreadyExistsErrorDTOTwoMessageDefault = `\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \u0441 \u0442\u0430\u043A\u0438\u043C \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435\u043C \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442.`;
+export const CategoryAlreadyExistsErrorDTO = zod
+  .object({
+    statusCode: zod.number(),
+    message: zod.string(),
+    code: zod.enum(["INVITATION_NOT_FOUND", "CATEGORY_ALREADY_EXISTS"]),
+  })
+  .and(
+    zod.object({
+      code: zod.enum(["CATEGORY_ALREADY_EXISTS"]),
+      message: zod
+        .string()
+        .default(categoryAlreadyExistsErrorDTOTwoMessageDefault),
+      statusCode: zod.literal(409),
+    }),
+  );
+
+export type CategoryAlreadyExistsErrorDTO = zod.input<
+  typeof CategoryAlreadyExistsErrorDTO
+>;
+export type CategoryAlreadyExistsErrorDTOOutput = zod.output<
+  typeof CategoryAlreadyExistsErrorDTO
+>;

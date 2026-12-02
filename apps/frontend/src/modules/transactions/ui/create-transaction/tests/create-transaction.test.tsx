@@ -10,9 +10,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiRuntime } from "@/common/api/api-runtime";
-import { ApiRuntimeContext } from "@/common/api/api-runtime-context";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
+import { createApiRuntime } from "@/common/api/runtime/api-runtime";
+import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context";
 
 import { CreateTransaction } from "../create-transaction.tsx";
 
@@ -58,6 +58,7 @@ function stubHttp() {
       const url = new URL(String(input), "http://localhost");
       if (init?.method === "POST") {
         posts.push(url.pathname);
+        const requestBody = JSON.parse(String(init.body));
         return new Promise<Response>((resolve) => {
           pendingPosts.push(() =>
             postShouldFail
@@ -67,7 +68,15 @@ function stubHttp() {
                     { status: 500 },
                   ),
                 )
-              : resolve(Response.json({ id: 7 })),
+              : resolve(
+                  Response.json({
+                    ...requestBody,
+                    id: 7,
+                    accountId: Number(url.pathname.split("/")[4]),
+                    userId: 1,
+                    date: "2026-10-01T00:00:00.000Z",
+                  }),
+                ),
           );
         });
       }

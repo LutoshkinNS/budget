@@ -4,12 +4,17 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface TransactionSummaryDTO {
-  expenseTotal: number;
-  incomeTotal: number;
-  initialBalance: number;
-  periodBalance: number;
-  totalBalance: number;
-  [key: string]: unknown;
-}
+export const TransactionSummaryDTO = zod.object({
+  initialBalance: zod.number(),
+  incomeTotal: zod.number(),
+  expenseTotal: zod.number(),
+  periodBalance: zod.number(),
+  totalBalance: zod.number(),
+});
+
+export type TransactionSummaryDTO = zod.input<typeof TransactionSummaryDTO>;
+export type TransactionSummaryDTOOutput = zod.output<
+  typeof TransactionSummaryDTO
+>;

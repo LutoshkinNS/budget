@@ -6,54 +6,22 @@ import {
   isCancellationError,
   normalizeApiError,
 } from "./api-error.ts";
-import {
-  API_OPERATION_TRANSACTIONS_GET,
-  API_OPERATION_TRANSACTIONS_LIST,
-  API_OPERATION_TRANSACTIONS_SUMMARY,
-  type ApiObserver,
-  type ApiOperation,
-  safeObserve,
-} from "./api-observation.ts";
-
-type AppQueryOptions = {
-  onQueryError: (error: ApiError) => void;
-  observe?: ApiObserver;
-};
 
 export function createAppQueryClient(
-  onQueryError: ((error: ApiError) => void) | AppQueryOptions,
+  onQueryError: (error: ApiError) => void,
 ): QueryClient {
-  const options =
-    typeof onQueryError === "function" ? { onQueryError } : onQueryError;
-
   return new QueryClient({
     queryCache: new QueryCache({
-      onSuccess: (_data, query) => {
-        safeObserve(options.observe, {
-          runtime: "frontend",
-          event: "query-completed",
-          operation: getOperation(query.meta?.operation),
-          result: "success",
-        });
-      },
       onError: (error, query) => {
-        const cancelled = isCancelledQueryError(error);
-        safeObserve(options.observe, {
-          runtime: "frontend",
-          event: "query-completed",
-          operation: getOperation(query.meta?.operation),
-          result: cancelled ? "cancelled" : "error",
-        });
-
         if (
           query.state.data === undefined ||
           query.meta?.queryErrorNotification === false ||
-          cancelled
+          isCancelledQueryError(error)
         ) {
           return;
         }
 
-        options.onQueryError(normalizeApiError(error));
+        onQueryError(normalizeApiError(error));
       },
     }),
     defaultOptions: {
@@ -67,16 +35,6 @@ export function createAppQueryClient(
       },
     },
   });
-}
-
-function getOperation(value: unknown): ApiOperation {
-  return value === "categoriesList" ||
-    value === API_OPERATION_TRANSACTIONS_LIST ||
-    value === API_OPERATION_TRANSACTIONS_GET ||
-    value === API_OPERATION_TRANSACTIONS_SUMMARY ||
-    value === "authRefresh"
-    ? value
-    : "unknown-operation";
 }
 
 function getHttpStatus(error: unknown): number {

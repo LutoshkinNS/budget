@@ -1,9 +1,9 @@
 import { expect } from "@playwright/test";
 
 import {
-  AccountsCreateInvitationResponse,
-  AccountsUpdateResponse,
-} from "../src/common/api/generate/accounts/accounts.zod.gen";
+  AccountDTO,
+  AccountInvitationDTO,
+} from "../src/common/api/generate/model";
 
 import { test } from "./support/category-usage-fixture";
 
@@ -49,9 +49,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await settings.getByRole("button", { name: "Сохранить" }).click();
     const updateResponse = await update;
     expect(updateResponse.ok()).toBe(true);
-    expect(
-      AccountsUpdateResponse.parse(await updateResponse.json()),
-    ).toMatchObject({
+    expect(AccountDTO.parse(await updateResponse.json())).toMatchObject({
       id: backend.primaryAccountId,
       name,
       initialBalance: 25.5,
@@ -71,9 +69,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await row.getByRole("button", { name: /пригласить/i }).click();
     const inviteResponse = await invite;
     expect(inviteResponse.ok()).toBe(true);
-    const accepted = AccountsCreateInvitationResponse.parse(
-      await inviteResponse.json(),
-    );
+    const accepted = AccountInvitationDTO.parse(await inviteResponse.json());
     expect(accepted.accountId).toBe(backend.primaryAccountId);
     const url = new URL(`/invite/${accepted.code}`, page.url()).href;
     await expect(row.getByText(url, { exact: true })).toBeVisible();

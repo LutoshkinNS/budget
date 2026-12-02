@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { API_ERROR_FEEDBACK, API_ERROR_KIND, ApiError } from "../api-error";
-import { createApiRuntime } from "../api-runtime";
 import { getCategoriesListUrl } from "../generate/categories/categories.gen";
-import { CategoriesListResponse } from "../generate/categories/categories.zod.gen";
+import { CategoryDTO } from "../generate/model";
 import { getTransactionsDeleteUrl } from "../generate/transactions/transactions.gen";
+import { createApiRuntime } from "../runtime/api-runtime";
 
 const ID = { account: 42, transaction: 7 } as const;
 const PATH = {
@@ -14,10 +14,6 @@ const PATH = {
   nullable: "/test/nullable-response",
 } as const;
 const METHOD = { get: "GET", delete: "DELETE" } as const;
-const OPERATION = {
-  categories: "categoriesList",
-  unknown: "unknown-operation",
-} as const;
 const STATUS = {
   ok: 200,
   created: 201,
@@ -28,6 +24,7 @@ const STATUS = {
 } as const;
 const NO_CONTENT_STATUSES = [STATUS.noContent, STATUS.resetContent] as const;
 const runtimes: ReturnType<typeof createApiRuntime>[] = [];
+const categoriesListResponseSchema = z.array(CategoryDTO);
 
 afterEach(() => {
   runtimes.splice(0).forEach((runtime) => runtime.dispose());
@@ -50,8 +47,8 @@ describe("schema-validated JSON contract", () => {
     await expect(
       transport.requestValidated(
         PATH.categories,
-        { method: METHOD.get, operation: OPERATION.categories },
-        CategoriesListResponse,
+        { method: METHOD.get },
+        categoriesListResponseSchema,
       ),
     ).resolves.toEqual([]);
   });
@@ -61,7 +58,7 @@ describe("schema-validated JSON contract", () => {
     await expect(
       transport.requestValidated(
         PATH.nullable,
-        { method: METHOD.get, operation: OPERATION.unknown },
+        { method: METHOD.get },
         z.null(),
       ),
     ).resolves.toBeNull();
@@ -84,8 +81,8 @@ describe("schema-validated JSON contract", () => {
       const transport = mount(new Response(body, { status }));
       const request = transport.requestValidated(
         PATH.categories,
-        { method: METHOD.get, operation: OPERATION.categories },
-        CategoriesListResponse,
+        { method: METHOD.get },
+        categoriesListResponseSchema,
       );
       await expect(request).rejects.toBeInstanceOf(ApiError);
       await expect(request).rejects.toMatchObject({
@@ -102,8 +99,8 @@ describe("schema-validated JSON contract", () => {
       const transport = mount(new Response(null, { status }));
       const request = transport.requestValidated(
         PATH.categories,
-        { method: METHOD.get, operation: OPERATION.categories },
-        CategoriesListResponse,
+        { method: METHOD.get },
+        categoriesListResponseSchema,
       );
       await expect(request).rejects.toBeInstanceOf(ApiError);
       await expect(request).rejects.toMatchObject({
@@ -125,7 +122,6 @@ describe("explicit void contract", () => {
       await expect(
         transport.requestVoid(PATH.transaction, {
           method: METHOD.delete,
-          operation: OPERATION.unknown,
         }),
       ).resolves.toBeUndefined();
       expect(readText).not.toHaveBeenCalled();
@@ -139,7 +135,6 @@ describe("explicit void contract", () => {
     );
     const request = transport.requestVoid(PATH.transaction, {
       method: METHOD.delete,
-      operation: OPERATION.unknown,
     });
     await expect(request).rejects.toBeInstanceOf(ApiError);
     await expect(request).rejects.toMatchObject({
@@ -152,7 +147,6 @@ describe("explicit void contract", () => {
     const transport = mount(new Response(null, { status: STATUS.notModified }));
     const request = transport.requestVoid(PATH.transaction, {
       method: METHOD.delete,
-      operation: OPERATION.unknown,
     });
     await expect(request).rejects.toBeInstanceOf(ApiError);
     await expect(request).rejects.toMatchObject({

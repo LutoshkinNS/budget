@@ -4,12 +4,16 @@
  * Expense service
  * OpenAPI spec version: 0.0.0
  */
+import * as zod from "zod";
 
-export interface AccountInfoDTO {
-  /** @minimum 1 */
-  id: number;
-  initialBalance: number;
-  isOwner: boolean;
-  name: string;
-  [key: string]: unknown;
-}
+export const accountInfoDTOIdMin = 1;
+
+export const AccountInfoDTO = zod.object({
+  id: zod.int().min(accountInfoDTOIdMin),
+  name: zod.string(),
+  initialBalance: zod.number(),
+  isOwner: zod.boolean(),
+});
+
+export type AccountInfoDTO = zod.input<typeof AccountInfoDTO>;
+export type AccountInfoDTOOutput = zod.output<typeof AccountInfoDTO>;
