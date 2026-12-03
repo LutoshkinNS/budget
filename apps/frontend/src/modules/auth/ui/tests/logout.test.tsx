@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createAppQueryClient } from "@/common/api/app-query";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 import { deferred } from "@/common/api/tests/deferred";
@@ -36,7 +37,7 @@ function renderLogout(visible = true) {
 }
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  client = createAppQueryClient(() => {});
   client.setQueryData(key, me);
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -49,6 +50,31 @@ afterEach(() => {
 });
 
 describe("Logout", () => {
+  it("keeps invalid202 inline with uncertainty and never navigates as a successful logout", async () => {
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith("/auth/me")
+        ? Response.json(me)
+        : Response.json({ success: false }, { status: 202 }),
+    );
+    render(renderLogout());
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Сервер вернул некорректный ответ. Изменения могли сохраниться — проверьте актуальные данные перед повтором.",
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(client.getQueryData(key)).toEqual(me);
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).endsWith("/auth/logout"),
+      ),
+    ).toHaveLength(1);
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).endsWith("/auth/me"),
+      ),
+    ).toHaveLength(0);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
   it("disables duplicate logout, keeps the session while pending and clears it after success", async () => {
     const request = deferred<Response>();
     fetchMock.mockReturnValueOnce(request.promise);

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import z from "zod";
 
+import { isApiError } from "@/common/api/api-error.ts";
 import { TransactionUpdateDTO } from "@/common/api/generate/model";
 import {
   transactionsUpdate,
@@ -13,6 +14,7 @@ import { invalidateCategories } from "@/modules/categories";
 import {
   getCurrentAccountIdSnapshot,
   getCurrentUserIdSnapshot,
+  getSessionContext,
   useCurrentAccountId,
 } from "@/modules/user";
 
@@ -24,6 +26,8 @@ import {
 } from "../cache/transaction-cache.ts";
 import { matchesTransactionScope } from "../matches-transaction-scope.ts";
 
+import { recoverInvalidTransactionResponse } from "./recover-invalid-response.ts";
+
 export function useUpdateTransaction(
   transactionId: number,
   sourceAccountId?: number,
@@ -33,6 +37,7 @@ export function useUpdateTransaction(
   const { transport } = useApiRuntime();
   const { addNotification } = useNotifications();
   const currentAccountId = useCurrentAccountId();
+  const session = getSessionContext(queryClient);
   const isActiveRef = useRef(true);
 
   useLayoutEffect(() => {
@@ -51,6 +56,17 @@ export function useUpdateTransaction(
           responseRefinement: (response) =>
             matchesTransactionScope(response, accountId, transactionId),
         }),
+      onMutate: () => ({ token: session.captureRead() }),
+      onError: (error, variables, context) => {
+        if (context?.token && session.isCurrent(context.token)) {
+          void recoverInvalidTransactionResponse(
+            queryClient,
+            error,
+            variables.accountId,
+            variables.transactionId,
+          );
+        }
+      },
       meta: { localFeedback: true },
       onSuccess: (_data, variables) => {
         const accountId = variables.accountId;
@@ -114,7 +130,8 @@ export function useUpdateTransaction(
 
   const isUnavailable =
     mutation.isError &&
-    (mutation.error?.statusCode === 403 || mutation.error?.statusCode === 404);
+    isApiError(mutation.error) &&
+    (mutation.error.statusCode === 403 || mutation.error.statusCode === 404);
 
   return {
     updateTransaction,

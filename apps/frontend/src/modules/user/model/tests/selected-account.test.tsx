@@ -8,7 +8,7 @@ import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authenti
 let queryClient: ReturnType<
   typeof import("@/common/api/app-query").createAppQueryClient
 >;
-let QueryClientProvider: typeof import("@tanstack/react-query").QueryClientProvider;
+let QueryClientProvider: typeof import("@/common/api/tests/api-runtime-test-provider").ApiRuntimeQueryClientProvider;
 let selectedAccount: typeof import("../selected-account.ts");
 let getSessionContext: typeof import("../session-context.ts").getSessionContext;
 
@@ -33,12 +33,12 @@ beforeEach(async () => {
   vi.resetModules();
   const [api, query, account, session] = await Promise.all([
     import("@/common/api/app-query"),
-    import("@tanstack/react-query"),
+    import("@/common/api/tests/api-runtime-test-provider"),
     import("../selected-account.ts"),
     import("../session-context.ts"),
   ]);
   queryClient = api.createAppQueryClient(() => {});
-  QueryClientProvider = query.QueryClientProvider;
+  QueryClientProvider = query.ApiRuntimeQueryClientProvider;
   selectedAccount = account;
   getSessionContext = session.getSessionContext;
   queryClient.clear();

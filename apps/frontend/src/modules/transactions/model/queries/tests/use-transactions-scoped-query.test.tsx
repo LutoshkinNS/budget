@@ -342,7 +342,17 @@ describe("useTransactionsCategorySummaryQuery me-guard and scoped key", () => {
         ),
     });
     const { result } = renderHook(
-      () => useTransactionsCategorySummaryQuery(CATEGORY_SUMMARY_PARAMS),
+      () => {
+        const query = useTransactionsCategorySummaryQuery(
+          CATEGORY_SUMMARY_PARAMS,
+        );
+        return {
+          data: query.data,
+          isError: query.isError,
+          error: query.error,
+          refetch: query.refetch,
+        };
+      },
       { wrapper },
     );
     await waitFor(() =>
@@ -355,6 +365,10 @@ describe("useTransactionsCategorySummaryQuery me-guard and scoped key", () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toMatchObject({
+      kind: API_ERROR_KIND.invalidResponse,
+      statusCode: 200,
+    });
     expect(result.current.data).toEqual(categorySummaryPayload);
     expect(
       queryClient.getQueryData(

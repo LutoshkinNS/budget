@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_ERROR_KIND, ApiError } from "@/common/api/api-error";
 import { deferred } from "@/common/api/tests/deferred";
 import { useNotifications } from "@/common/lib/notifications";
+import { getSessionContext } from "@/modules/user";
 
 import { mountQueryTestRoot } from "./mount-query-test-root";
 import { QueryTestRoot } from "./query-test-root";
@@ -123,7 +124,7 @@ describe("query provider constructor dependency", () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps disabled queries, successful fetches and mutation rejection outside the generic error path", async () => {
+  it("keeps disabled queries and successful fetches silent", async () => {
     const queryFn = vi.fn(() => Promise.reject(failure));
     function Disabled() {
       useQuery({ queryKey: ["disabled"], queryFn, enabled: false });
@@ -135,13 +136,97 @@ describe("query provider constructor dependency", () => {
         queryKey: ["success"],
         queryFn: async () => "ok",
       });
-      await root.client
-        .getMutationCache()
-        .build(root.client, { mutationFn: () => Promise.reject(failure) })
-        .execute(undefined)
-        .catch(() => {});
     });
     expect(queryFn).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "×" })).toBeNull();
+  });
+
+  it("shows one prepared mutation error through the real provider chain", async () => {
+    const root = mount();
+    await act(async () => {
+      await expect(
+        root.client
+          .getMutationCache()
+          .build(root.client, {
+            mutationFn: () => Promise.reject(failure),
+            meta: { localFeedback: true },
+          })
+          .execute(undefined),
+      ).rejects.toBe(failure);
+    });
+    expect(screen.getAllByText("Не удалось выполнить действие")).toHaveLength(
+      1,
+    );
+    expect(screen.getAllByText(failure.message)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "×" })).toHaveLength(1);
+  });
+
+  it("drops a late mutation error from an unmounted root before creating notifications or timers", async () => {
+    vi.useFakeTimers();
+    const old = mount();
+    const response = deferred<void>();
+    const handleError = vi.fn(() => false);
+    const mutation = old.client.getMutationCache().build(old.client, {
+      mutationFn: () => response.promise,
+      meta: { handleError },
+      gcTime: Infinity,
+    });
+    const rejection = expect(mutation.execute(undefined)).rejects.toBe(failure);
+    old.unmount();
+    mount();
+    const timers = vi.getTimerCount();
+    await act(async () => {
+      response.reject(failure);
+      await rejection;
+    });
+    expect(vi.getTimerCount()).toBe(timers);
+    expect(handleError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "×" })).toBeNull();
+  });
+
+  it("ignores a pending mutation from an obsolete session before invoking its local error handler", async () => {
+    const root = mount();
+    const response = deferred<void>();
+    const started = deferred<void>();
+    const handleError = vi.fn(() => false);
+    const mutation = root.client.getMutationCache().build(root.client, {
+      mutationFn: () => {
+        started.resolve();
+        return response.promise;
+      },
+      meta: { handleError },
+    });
+    const rejection = expect(mutation.execute(undefined)).rejects.toBe(failure);
+    await started.promise;
+    getSessionContext(root.client).beginCommand("login");
+    await act(async () => {
+      response.reject(failure);
+      await rejection;
+    });
+    expect(handleError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "×" })).toBeNull();
+  });
+
+  it("rechecks session authority after an awaited local handler before issuing global fallback", async () => {
+    const root = mount();
+    const acceptance = deferred<boolean>();
+    const entered = deferred<void>();
+    const handleError = vi.fn(() => {
+      entered.resolve();
+      return acceptance.promise;
+    });
+    const mutation = root.client.getMutationCache().build(root.client, {
+      mutationFn: () => Promise.reject(failure),
+      meta: { handleError },
+    });
+    const rejection = expect(mutation.execute(undefined)).rejects.toBe(failure);
+    await entered.promise;
+    getSessionContext(root.client).beginCommand("logout");
+    await act(async () => {
+      acceptance.resolve(false);
+      await rejection;
+    });
+    expect(handleError).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "×" })).toBeNull();
   });
 

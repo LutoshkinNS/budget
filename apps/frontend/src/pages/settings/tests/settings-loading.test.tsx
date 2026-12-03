@@ -46,6 +46,7 @@ const member = {
 };
 const profile = { userId: 1, accounts: [ownedA, ownedB, member] };
 const fetchMock = vi.fn<typeof fetch>();
+const globalError = vi.fn();
 
 function seedSession(me = profile) {
   const session = getSessionContext(queryClient);
@@ -111,7 +112,8 @@ function row(accountName: string) {
 }
 
 beforeEach(() => {
-  queryClient = createAppQueryClient(() => {});
+  globalError.mockReset();
+  queryClient = createAppQueryClient(globalError);
   queryClient.setDefaultOptions({
     queries: { retry: false, staleTime: 60_000 },
     mutations: { retry: false },
@@ -160,7 +162,8 @@ describe("settings mutations", () => {
       );
 
       pending.reject(new TypeError("Disconnected"));
-      expect(await form().findByRole("alert")).not.toBeNull();
+      await waitFor(() => expect(globalError).toHaveBeenCalledTimes(1));
+      expect(form().queryByRole("alert")).toBeNull();
       expect(input).toHaveProperty("value", "Новый черновик");
       expect(save).toHaveProperty("disabled", false);
     } finally {
@@ -358,7 +361,15 @@ describe("settings mutations", () => {
       ).not.toBeNull();
       expect(row(ownedA.name).queryByText(/second-code/)).toBeNull();
       inviteA.resolve(invitation(42, "wrong-account"));
-      expect(await row(ownedA.name).findByRole("alert")).not.toBeNull();
+      await waitFor(() =>
+        expect(globalError).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            kind: "invalid-response",
+            statusCode: 200,
+          }),
+        ),
+      );
+      expect(row(ownedA.name).queryByRole("alert")).toBeNull();
       expect(screen.queryByText(/wrong-account/)).toBeNull();
       fetchMock.mockResolvedValueOnce(invitation(41, "first-code"));
       fireEvent.click(

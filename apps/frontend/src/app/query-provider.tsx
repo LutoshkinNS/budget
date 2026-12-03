@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createApiRuntime } from "@/common/api/runtime/api-runtime.ts";
 import { ApiRuntimeContext } from "@/common/api/runtime/api-runtime-context.tsx";
 import { Notifications, useNotifications } from "@/common/lib/notifications";
+import { getSessionContext } from "@/modules/user";
 
 export function QueryProvider({ children }: { children: ReactNode }) {
   const { notifications, addNotification, deleteNotification } =
@@ -12,6 +13,11 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     createApiRuntime({
       fetch: (input, init) => globalThis.fetch(input, init),
       notifyError: addNotification,
+      captureMutationFeedback: (queryClient) => {
+        const session = getSessionContext(queryClient);
+        const token = session.getSnapshot().token;
+        return () => session.isCurrent(token);
+      },
     }),
   );
   const ownerGeneration = useRef(0);

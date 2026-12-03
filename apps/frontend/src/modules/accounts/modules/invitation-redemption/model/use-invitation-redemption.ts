@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CancelledError, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 
+import {
+  API_ERROR_KIND,
+  getMutationFeedbackMessage,
+  isApiError,
+  isCancellationError,
+} from "@/common/api/api-error.ts";
 import {
   accountsRedeemInvitation,
   getAccountsListQueryKey,
-  useAccountsRedeemInvitation,
+  getAccountsRedeemInvitationMutationKey,
 } from "@/common/api/generate/accounts/accounts.gen.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
+import { createMutationErrorHandler } from "@/common/api/mutation-feedback.ts";
 import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken, useMe } from "@/modules/user";
 
@@ -16,12 +24,36 @@ type WorkflowOwner = {
   actorId: number | undefined;
   token: SessionToken | undefined;
   started: boolean;
+  invocationId: number;
 };
+
+const redeemVariablesSchema = z.object({
+  data: z.object({ code: z.string() }),
+  invocationId: z.number().int(),
+  actorId: z.number().int(),
+  sessionRevision: z.number().int(),
+});
+type RedeemVariables = z.infer<typeof redeemVariablesSchema>;
 
 export function useInvitationRedemption(code: string) {
   const queryClient = useQueryClient();
   const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
+  const owner = useRef<WorkflowOwner>({
+    code,
+    actorId: undefined,
+    token: undefined,
+    started: false,
+    invocationId: 0,
+  });
+  const mounted = useRef(false);
+  const nextInvocationId = useRef(0);
+  const handledMutationId = useRef<number | undefined>(undefined);
+  const [phase, setPhase] = useState<Phase>("checking");
+  const [message, setMessage] = useState<string>();
+  const redeemedAccountId = useRef<number | undefined>(undefined);
+  const completionOwner = useRef<WorkflowOwner | undefined>(undefined);
+  const profileRetrying = useRef(false);
   const {
     data: me,
     isLoading,
@@ -30,33 +62,78 @@ export function useInvitationRedemption(code: string) {
     error,
     refetch,
   } = useMe();
-  const mutation = useAccountsRedeemInvitation({
-    mutation: {
-      retry: false,
-      mutationFn: ({ data }) =>
-        accountsRedeemInvitation(data, {
-          transport,
-          responseRefinement: (response) =>
-            typeof response === "object" &&
-            response !== null &&
-            "code" in response &&
-            response.code === data.code,
-        }),
+  const mutation = useMutation({
+    mutationKey: getAccountsRedeemInvitationMutationKey(),
+    mutationFn: ({ data }: RedeemVariables) =>
+      accountsRedeemInvitation(data, {
+        transport,
+        responseRefinement: (response) =>
+          typeof response === "object" &&
+          response !== null &&
+          "code" in response &&
+          response.code === data.code,
+      }),
+    retry: false,
+    meta: {
+      handleError: createMutationErrorHandler(
+        redeemVariablesSchema,
+        (apiError, variables) => {
+          const currentOwner = owner.current;
+          if (
+            !mounted.current ||
+            currentOwner.invocationId !== variables.invocationId ||
+            currentOwner.code !== variables.data.code ||
+            currentOwner.actorId !== variables.actorId ||
+            currentOwner.token?.revision !== variables.sessionRevision ||
+            !currentOwner.token ||
+            !session.isCurrent(currentOwner.token) ||
+            session.getSnapshot().actorId !== variables.actorId
+          ) {
+            return false;
+          }
+          setMessage(getMutationFeedbackMessage(apiError));
+          handledMutationId.current = variables.invocationId;
+          return true;
+        },
+      ),
+    },
+    onMutate: (variables) => {
+      const currentOwner = owner.current;
+      return {
+        token:
+          currentOwner.invocationId === variables.invocationId
+            ? currentOwner.token
+            : undefined,
+        invocationId: variables.invocationId,
+        actorId: variables.actorId,
+      };
+    },
+    onError: async (apiError, variables, context) => {
+      if (
+        !isApiError(apiError) ||
+        apiError.kind !== API_ERROR_KIND.invalidResponse ||
+        !context?.token ||
+        context.invocationId !== variables.invocationId ||
+        context.actorId !== variables.actorId ||
+        !session.isCurrent(context.token)
+      ) {
+        return;
+      }
+      try {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: getAuthMeQueryKey(),
+            exact: true,
+          }),
+          queryClient.invalidateQueries({
+            queryKey: getAccountsListQueryKey(),
+          }),
+        ]);
+      } catch {
+        console.warn("Invalid invitation redemption recovery failed");
+      }
     },
   });
-  const [phase, setPhase] = useState<Phase>("checking");
-  const [message, setMessage] = useState<string>();
-  const redeemedAccountId = useRef<number | undefined>(undefined);
-  const completionOwner = useRef<WorkflowOwner | undefined>(undefined);
-  const profileRetrying = useRef(false);
-  const owner = useRef<WorkflowOwner>({
-    code,
-    actorId: undefined,
-    token: undefined,
-    started: false,
-  });
-  const mounted = useRef(false);
-
   const isApplicable = useCallback(
     (
       workflowOwner: WorkflowOwner,
@@ -91,15 +168,22 @@ export function useInvitationRedemption(code: string) {
           actorId,
           token,
           started: false,
+          invocationId: ++nextInvocationId.current,
         };
       }
       if (owner.current.started) return;
       const attemptOwner = owner.current;
       attemptOwner.started = true;
+      handledMutationId.current = undefined;
       setPhase("redeeming");
       setMessage(undefined);
       try {
-        const response = await mutation.mutateAsync({ data: { code } });
+        const response = await mutation.mutateAsync({
+          data: { code },
+          invocationId: attemptOwner.invocationId,
+          actorId,
+          sessionRevision: token.revision,
+        });
         if (!isApplicable(attemptOwner, actorId, token)) return;
         redeemedAccountId.current = response.accountId;
 
@@ -131,14 +215,17 @@ export function useInvitationRedemption(code: string) {
       } catch (cause) {
         if (
           !isApplicable(attemptOwner, actorId, token) ||
-          cause instanceof CancelledError
+          isCancellationError(cause)
         )
           return;
-        setMessage(
-          cause instanceof Error
-            ? cause.message
-            : "Не удалось обработать приглашение.",
-        );
+        if (handledMutationId.current !== attemptOwner.invocationId) {
+          setMessage(
+            cause instanceof Error
+              ? cause.message
+              : "Не удалось обработать приглашение.",
+          );
+        }
+        handledMutationId.current = undefined;
         setPhase("error");
         attemptOwner.started = false;
         return undefined;
@@ -170,6 +257,7 @@ export function useInvitationRedemption(code: string) {
       actorId: me.userId,
       token,
       started: false,
+      invocationId: ++nextInvocationId.current,
     };
     redeemedAccountId.current = undefined;
     completionOwner.current = undefined;

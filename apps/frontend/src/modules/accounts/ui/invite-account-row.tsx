@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 
+import { isApiError } from "@/common/api/api-error.ts";
 import type { UserInfoDTO } from "@/common/api/generate/model";
 
 import { useCreateInvitation } from "../model/use-create-invitation.ts";
@@ -30,11 +31,9 @@ export function InviteAccountRow({ account }: { account: Account }) {
         ).href,
       );
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Не удалось создать приглашение. Попробуйте ещё раз.",
-      );
+      if (!isApiError(error)) {
+        setErrorMessage("Не удалось создать приглашение. Попробуйте ещё раз.");
+      }
     } finally {
       creating.current = false;
     }

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 
+import { isApiError } from "@/common/api/api-error.ts";
 import { AccountAvatar } from "@/common/ui/account-avatar/AccountAvatar";
 import { Input } from "@/common/ui/input/Input";
 import { NumericKeyboard } from "@/common/ui/numeric-keyboard/ui/numeric-keyboard.tsx";
@@ -48,9 +49,11 @@ export function CreateTransaction() {
       });
       setAmount("0");
       setDescription("");
-    } catch {
+    } catch (cause) {
       // Ввод сохраняется: ошибку можно исправить и отправить повторно.
-      setError("Не удалось сохранить операцию, повторите попытку");
+      if (!isApiError(cause)) {
+        setError("Не удалось сохранить операцию, повторите попытку");
+      }
     } finally {
       submitLockRef.current = false;
     }

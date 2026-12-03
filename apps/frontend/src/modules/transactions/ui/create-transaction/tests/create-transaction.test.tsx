@@ -18,6 +18,7 @@ import { CreateTransaction } from "../create-transaction.tsx";
 
 let runtime: ReturnType<typeof createApiRuntime>;
 let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];
+const notifyError = vi.fn();
 
 vi.mock(import("@/common/lib/notifications"), () => ({
   useNotifications: () => ({
@@ -90,9 +91,10 @@ function stubHttp() {
 }
 
 beforeEach(() => {
+  notifyError.mockReset();
   runtime = createApiRuntime({
     fetch: (input, init) => globalThis.fetch(input, init),
-    notifyError: () => {},
+    notifyError,
   });
   queryClient = runtime.queryClient;
   queryClient.clear();
@@ -151,9 +153,9 @@ describe("CreateTransaction local save feedback", () => {
     render(<CreateTransaction />, { wrapper });
 
     const card = await screen.findByRole("button", { name: "Еда" });
-    const comment = screen.getByPlaceholderText(
-      "добавить комментарий",
-    ) as HTMLInputElement;
+    const comment = screen.getByPlaceholderText("добавить комментарий");
+    if (!(comment instanceof HTMLInputElement))
+      throw new Error("Expected comment input");
     fireEvent.change(comment, { target: { value: "кофе" } });
     typeAmount();
 
@@ -164,7 +166,8 @@ describe("CreateTransaction local save feedback", () => {
     await act(async () =>
       pendingPosts.splice(0).forEach((release) => release()),
     );
-    await screen.findByRole("alert");
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(comment.value).toBe("кофе");
 
     // Повторная отправка успешна: ввод очищается после ответа.
@@ -175,9 +178,6 @@ describe("CreateTransaction local save feedback", () => {
       pendingPosts.splice(0).forEach((release) => release()),
     );
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(
-      (screen.getByPlaceholderText("добавить комментарий") as HTMLInputElement)
-        .value,
-    ).toBe("");
+    expect(comment.value).toBe("");
   });
 });

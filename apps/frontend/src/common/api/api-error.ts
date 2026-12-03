@@ -1,3 +1,5 @@
+import { CancelledError } from "@tanstack/react-query";
+
 import {
   BusinessErrorCodeDTO as BUSINESS_ERROR_CODE,
   type BusinessErrorCodeDTO,
@@ -42,9 +44,18 @@ export const API_ERROR_FEEDBACK = {
     title: "Не удалось выполнить запрос",
     message: "Не удалось выполнить запрос. Повторите попытку.",
   },
+  action: {
+    title: "Не удалось выполнить действие",
+    message: "Не удалось выполнить действие. Повторите попытку.",
+  },
   invalidResponse: {
     title: "Не удалось выполнить запрос",
     message: "Сервер вернул некорректный ответ. Повторите попытку.",
+  },
+  invalidMutationResponse: {
+    title: "Не удалось выполнить действие",
+    message:
+      "Сервер вернул некорректный ответ. Изменения могли сохраниться — проверьте актуальные данные перед повтором.",
   },
 } as const;
 
@@ -60,6 +71,12 @@ export function normalizeApiError(error: unknown): ApiError {
     message: API_ERROR_FEEDBACK.request.message,
     statusCode: 0,
   });
+}
+
+export function getMutationFeedbackMessage(error: ApiError): string {
+  return error.kind === API_ERROR_KIND.invalidResponse
+    ? API_ERROR_FEEDBACK.invalidMutationResponse.message
+    : error.message;
 }
 
 export function createApiHttpError(
@@ -120,6 +137,7 @@ function isBusinessErrorCode(value: unknown): value is BusinessErrorCodeDTO {
 
 export function isCancellationError(error: unknown): boolean {
   return (
+    error instanceof CancelledError ||
     (error instanceof DOMException && error.name === "AbortError") ||
     (typeof error === "object" &&
       error !== null &&

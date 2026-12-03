@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getAccountsListQueryKey } from "@/common/api/generate/accounts/accounts.gen";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen";
 import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 import { deferred } from "@/common/api/tests/deferred";
@@ -84,6 +85,56 @@ afterEach(() => {
 });
 
 describe("invitation redemption", () => {
+  it("does not recover a retired actor's invalid response through the newer invocation owner", async () => {
+    client.setQueryData(key, profile);
+    const accountsKey = getAccountsListQueryKey();
+    client.setQueryData(accountsKey, []);
+    const old = deferred<Response>();
+    const current = deferred<Response>();
+    let writes = 0;
+    let reads = 0;
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith("/invitations/redeem")) {
+        writes += 1;
+        return writes === 1 ? old.promise : current.promise;
+      }
+      reads += 1;
+      return Response.json({ userId: 2, accounts: [] });
+    });
+    render(view());
+    try {
+      await waitFor(() => expect(writes).toBe(1));
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: key, exact: true });
+      });
+      await waitFor(() => expect(writes).toBe(2));
+      client.setQueryData(accountsKey, []);
+      await act(async () => {
+        old.resolve(Response.json({ invalid: true }, { status: 202 }));
+        await old.promise;
+      });
+      await waitFor(() =>
+        expect(
+          client
+            .getMutationCache()
+            .getAll()
+            .some((mutation) => mutation.state.status === "error"),
+        ).toBe(true),
+      );
+      expect(reads).toBe(1);
+      expect(client.getQueryState(accountsKey)?.isInvalidated).toBe(false);
+      expect(client.getQueryData(key)).toEqual({ userId: 2, accounts: [] });
+      expect(onRedeemed).not.toHaveBeenCalled();
+    } finally {
+      old.resolve(Response.json({ invalid: true }, { status: 202 }));
+      current.resolve(
+        Response.json(
+          { statusCode: 400, message: "Тест завершён" },
+          { status: 400 },
+        ),
+      );
+    }
+  });
   it("can redeem with usable cached me after a failed background refresh", async () => {
     client.setQueryData(key, profile);
     const post = deferred<Response>();
@@ -243,13 +294,34 @@ describe("invitation redemption", () => {
 
   it("rejects a response for another invitation code", async () => {
     client.setQueryData(key, profile);
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ ...invitation, code: "other" }),
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ ...invitation, code: "other" }))
+      .mockResolvedValueOnce(Response.json(profile));
+    render(view());
+    await screen.findByRole("alert");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(countRedeems()).toBe(1);
+    expect(onRedeemed).not.toHaveBeenCalled();
+  });
+
+  it("reconciles membership after malformed202 without completing or repeating redemption", async () => {
+    client.setQueryData(key, profile);
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith("/invitations/redeem")
+        ? Response.json({ accountId: 42 }, { status: 202 })
+        : Response.json(joined),
     );
     render(view());
     await screen.findByRole("alert");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(client.getQueryData(key)).toEqual(joined));
+    expect(countRedeems()).toBe(1);
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).endsWith("/auth/me"),
+      ),
+    ).toHaveLength(1);
     expect(onRedeemed).not.toHaveBeenCalled();
+    expect(onAuthenticationRequired).not.toHaveBeenCalled();
   });
 
   it("routes current final 401 to authentication without redeeming", async () => {

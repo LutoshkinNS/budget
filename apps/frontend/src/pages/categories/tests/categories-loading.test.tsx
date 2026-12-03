@@ -22,6 +22,7 @@ import { Categories } from "../categories";
 
 let runtime: ReturnType<typeof createApiRuntime>;
 let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];
+const notifyError = vi.fn();
 
 const ME: UserInfoDTO = {
   userId: 1,
@@ -158,9 +159,10 @@ async function readyCategory(accountId = 42) {
 }
 
 beforeEach(() => {
+  notifyError.mockReset();
   runtime = createApiRuntime({
     fetch: (input, init) => globalThis.fetch(input, init),
-    notifyError: () => {},
+    notifyError,
   });
   queryClient = runtime.queryClient;
   defaultOptions = queryClient.getDefaultOptions();
@@ -406,7 +408,8 @@ describe("Categories local loading and actions", () => {
     expect(creation.disabled).toBe(true);
     expect(group("Удаление категории").disabled).toBe(false);
     await act(async () => write.release());
-    await within(creation).findByText(/Создание отклонено/);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(within(creation).queryByRole("alert")).toBeNull();
     expect(nameInput(creation).value).toBe("Новая");
     expect(creation.disabled).toBe(false);
 
@@ -453,7 +456,10 @@ describe("Categories local loading and actions", () => {
     expect(editor.disabled).toBe(true);
     expect(group("Создание новой категории").disabled).toBe(false);
     await act(async () => write.release());
-    await within(editor).findByText(/Не удалось сохранить категорию/);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(
+      within(editor).queryByText(/Не удалось сохранить категорию/),
+    ).toBeNull();
     expect(nameInput(editor).value).toBe("Переименовано");
     expect(editor.disabled).toBe(false);
 

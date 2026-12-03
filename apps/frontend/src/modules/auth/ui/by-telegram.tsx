@@ -34,7 +34,7 @@ export function ByTelegram() {
   const activeRef = useRef(false);
   const authInProgressRef = useRef(false);
   const [showFallback, setShowFallback] = useState(false);
-  const { login, devLogin, isPending, error } = useLogin();
+  const { login, devLogin, isPending, errorMessage } = useLogin();
   const { transport } = useApiRuntime();
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
@@ -191,11 +191,7 @@ export function ByTelegram() {
     <div className={s.container}>
       <div ref={containerRef} />
       {isPending && <p role="status">Выполняется вход…</p>}
-      {error && (
-        <p role="alert">
-          Не удалось войти. Проверьте данные и попробуйте ещё раз.
-        </p>
-      )}
+      {errorMessage && <p role="alert">{errorMessage}</p>}
       {showFallback && (
         <div className={s.fallback} role="status">
           <p>Не получается войти через Telegram?</p>

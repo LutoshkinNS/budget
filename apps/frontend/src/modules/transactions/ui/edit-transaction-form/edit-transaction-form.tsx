@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { isApiError } from "@/common/api/api-error.ts";
 import type { TransactionDTO } from "@/common/api/generate/model";
 import { Input } from "@/common/ui/input/Input";
 import { Skeleton } from "@/common/ui/skeleton/skeleton.tsx";
@@ -32,12 +33,6 @@ function localDateInputToIso(localDate: string) {
   const [year, month, day] = localDate.split("-").map(Number);
   if (!year || !month || !day) throw new Error("Некорректная дата");
   return new Date(year, month - 1, day).toISOString();
-}
-
-function getErrorStatus(error: unknown) {
-  return error !== null && typeof error === "object" && "statusCode" in error
-    ? error.statusCode
-    : undefined;
 }
 
 export function EditTransactionForm({
@@ -111,13 +106,12 @@ export function EditTransactionForm({
       }
     } catch (error) {
       if (mounted.current) {
-        const status = getErrorStatus(error);
-        if (status === 403 || status === 404) {
+        if (
+          isApiError(error) &&
+          (error.statusCode === 403 || error.statusCode === 404)
+        ) {
           setUnavailableAfterSave(true);
-          setSaveError(
-            "Операция недоступна. Проверьте доступ перед повторной попыткой.",
-          );
-        } else {
+        } else if (!isApiError(error)) {
           setSaveError(
             "Не удалось сохранить операцию. Проверьте данные и повторите попытку.",
           );

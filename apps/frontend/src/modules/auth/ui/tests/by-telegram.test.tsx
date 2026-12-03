@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createAppQueryClient } from "@/common/api/app-query";
 import { ApiRuntimeQueryClientProvider as QueryClientProvider } from "@/common/api/tests/api-runtime-test-provider";
 import { deferred } from "@/common/api/tests/deferred";
 
@@ -66,7 +67,7 @@ function loginScreen(visible = true) {
 }
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  client = createAppQueryClient(() => {});
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -81,6 +82,35 @@ afterEach(() => {
 });
 
 describe("ByTelegram", () => {
+  it.each(["telegram", "dev"] as const)(
+    "shows uncertainty for invalid %s login without navigation or another login request",
+    async (command) => {
+      fetchMock.mockImplementation(async (input) =>
+        String(input).endsWith("/auth/me")
+          ? Response.json({ userId: 1, accounts: [] })
+          : Response.json({ success: false }, { status: 202 }),
+      );
+      render(loginScreen());
+      act(() => {
+        if (command === "telegram") window.onTelegramAuth?.(telegramUser);
+        else fireEvent.click(screen.getByRole("button", { name: "Dev login" }));
+      });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Сервер вернул некорректный ответ. Изменения могли сохраниться — проверьте актуальные данные перед повтором.",
+      );
+      expect(navigate).not.toHaveBeenCalled();
+      expect(
+        fetchMock.mock.calls.filter(
+          ([input]) => !String(input).endsWith("/auth/me"),
+        ),
+      ).toHaveLength(1);
+      expect(
+        fetchMock.mock.calls.filter(([input]) =>
+          String(input).endsWith("/auth/me"),
+        ),
+      ).toHaveLength(0);
+    },
+  );
   it("keeps one Telegram script across rerenders", () => {
     const { rerender } = render(loginScreen());
     const initialScript = getWidgetScript();

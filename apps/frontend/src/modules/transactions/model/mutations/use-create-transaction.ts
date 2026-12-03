@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import z from "zod";
 
 import { TransactionCreateDTO } from "@/common/api/generate/model";
 import {
@@ -7,9 +6,8 @@ import {
   useTransactionsCreate,
 } from "@/common/api/generate/transactions/transactions.gen.ts";
 import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
-import { useNotifications } from "@/common/lib/notifications";
 import { invalidateCategories } from "@/modules/categories";
-import { requireCurrentAccountId } from "@/modules/user";
+import { getSessionContext, requireCurrentAccountId } from "@/modules/user";
 
 import {
   invalidateTransactionsCategorySummary,
@@ -18,10 +16,12 @@ import {
 } from "../cache/transaction-cache.ts";
 import { matchesTransactionScope } from "../matches-transaction-scope.ts";
 
+import { recoverInvalidTransactionResponse } from "./recover-invalid-response.ts";
+
 export function useCreateTransaction() {
   const queryClient = useQueryClient();
   const { transport } = useApiRuntime();
-  const { addNotification } = useNotifications();
+  const session = getSessionContext(queryClient);
 
   const mutation = useTransactionsCreate({
     mutation: {
@@ -31,8 +31,16 @@ export function useCreateTransaction() {
           responseRefinement: (response) =>
             matchesTransactionScope(response, accountId),
         }),
-      onError: () => {},
-      // Обратная связь мутации локальна форме create, общий overlay исключён.
+      onMutate: () => ({ token: session.captureRead() }),
+      onError: (error, variables, context) => {
+        if (context?.token && session.isCurrent(context.token)) {
+          void recoverInvalidTransactionResponse(
+            queryClient,
+            error,
+            variables.accountId,
+          );
+        }
+      },
       meta: { localFeedback: true },
       // Фоновая инвалидация не должна блокировать следующий ввод.
       onSuccess: (_data, variables) => {
@@ -49,11 +57,6 @@ export function useCreateTransaction() {
     const validation = TransactionCreateDTO.safeParse(data);
 
     if (!validation.success) {
-      addNotification({
-        id: "createTransactionValidation",
-        title: "Некорректные данные",
-        message: z.prettifyError(validation.error),
-      });
       return Promise.reject(validation.error);
     }
 

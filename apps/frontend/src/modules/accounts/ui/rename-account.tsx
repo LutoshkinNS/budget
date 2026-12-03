@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { isApiError } from "@/common/api/api-error.ts";
 import type { UserInfoDTO } from "@/common/api/generate/model";
 import { FormBlock } from "@/common/ui/form-block/FormBlock.tsx";
 import { useCurrentAccountId, useMe } from "@/modules/user";
@@ -94,11 +95,9 @@ function RenameAccountForm({ account }: { account: Account }) {
       await updateAccount(account.id, data, () => origin.current.active);
       setIsEditing(false);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Не удалось сохранить изменения. Попробуйте ещё раз.",
-      );
+      if (!isApiError(error)) {
+        setErrorMessage("Не удалось сохранить изменения. Попробуйте ещё раз.");
+      }
     } finally {
       submitting.current = false;
       setIsPending(false);

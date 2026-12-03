@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reportAuthEvent } from "../report-auth-event.ts";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((media: string) => ({ matches: false, media })),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("reportAuthEvent", () => {
   it("sends build and runtime context without Telegram user data", async () => {
@@ -55,6 +63,7 @@ describe("reportAuthEvent", () => {
   });
 
   it("does not reject when browser runtime APIs are unavailable", async () => {
+    vi.stubGlobal("matchMedia", undefined);
     await expect(reportAuthEvent("page_loaded")).resolves.toBeUndefined();
   });
 });

@@ -8,7 +8,7 @@ import { useLogout } from "../model/use-logout.ts";
 export function Logout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { logout, isPending, error } = useLogout();
+  const { logout, isPending, errorMessage } = useLogout();
 
   async function handleLogout() {
     const result = await logout();
@@ -26,7 +26,7 @@ export function Logout() {
         Выйти
       </button>
       {isPending && <p role="status">Выполняется выход…</p>}
-      {error && <p role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
+      {errorMessage && <p role="alert">{errorMessage}</p>}
     </div>
   );
 }

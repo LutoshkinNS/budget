@@ -1,9 +1,13 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { ApiError } from "@/common/api/api-error.ts";
 import type { CategoryDTO } from "@/common/api/generate/model";
-import { BusinessErrorCodeDTO } from "@/common/api/generate/model/businessErrorCodeDTO.ts";
 import { SimpleError } from "@/common/ui/simple-error/SimpleError";
+import {
+  getCurrentAccountIdSnapshot,
+  getCurrentUserIdSnapshot,
+  getSessionContext,
+} from "@/modules/user";
 
 import type { CategoryIconKey } from "../../../../model/category-icons.ts";
 import {
@@ -26,37 +30,61 @@ export function CategoryEditor({
   onCategoryUpdated,
 }: CategoryEditorProps) {
   const nameId = useId();
+  const queryClient = useQueryClient();
+  const session = getSessionContext(queryClient);
   const [name, setName] = useState(category.name);
   const [iconKey, setIconKey] = useState<CategoryIconKey | null>(
     category.iconKey,
   );
-  const [errorMessage, setErrorMessage] = useState<string>();
+  const [inputError, setInputError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
-  const { mutateAsync, isPending } = useUpdateCategory({ onCategoryUpdated });
+  const isMounted = useRef(false);
+  const { mutateAsync, isPending, errorMessage } = useUpdateCategory({
+    onCategoryUpdated,
+  });
   const pending = isPending || isSubmitting;
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || submitting.current) return;
     if (!name.trim()) {
-      setErrorMessage("Наименование категории обязательно");
+      setInputError("Наименование категории обязательно");
       return;
     }
     submitting.current = true;
     setIsSubmitting(true);
-    setErrorMessage(undefined);
+    setInputError(undefined);
+    const accountId = getCurrentAccountIdSnapshot(queryClient);
+    const actorId = session.getSnapshot().actorId;
+    const sessionToken = session.captureRead();
     try {
       await mutateAsync({
         categoryId: category.id,
         data: { name: name.trim(), iconKey },
       });
-      onClose();
-    } catch (error) {
-      setErrorMessage(getCategoryUpdateErrorMessage(error));
+      if (
+        isMounted.current &&
+        sessionToken !== null &&
+        session.isCurrent(sessionToken) &&
+        session.getSnapshot().actorId === actorId &&
+        getCurrentUserIdSnapshot(queryClient) === actorId &&
+        getCurrentAccountIdSnapshot(queryClient) === accountId
+      ) {
+        onClose();
+      }
+    } catch {
+      return;
     } finally {
       submitting.current = false;
-      setIsSubmitting(false);
+      if (isMounted.current) setIsSubmitting(false);
     }
   }
 
@@ -80,6 +108,7 @@ export function CategoryEditor({
           onChange={setIconKey}
           disabled={pending}
         />
+        {inputError && <SimpleError>{inputError}</SimpleError>}
         {errorMessage && <SimpleError>{errorMessage}</SimpleError>}
         <div className={styles.actions}>
           <button type="submit" disabled={pending}>
@@ -93,17 +122,5 @@ export function CategoryEditor({
       </fieldset>
     </form>
   );
-}
-
-function getCategoryUpdateErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) {
-    return "Не удалось сохранить категорию. Попробуйте ещё раз.";
-  }
-
-  if (error.code === BusinessErrorCodeDTO.enum.CATEGORY_ALREADY_EXISTS) {
-    return "Категория с таким названием уже существует";
-  }
-
-  return error.message;
 }
 

@@ -30,9 +30,11 @@ const CASES = [
   },
 ] as const;
 let client: ReturnType<typeof createAppQueryClient>;
+const notifyError = vi.fn();
 
 beforeEach(() => {
-  client = createAppQueryClient(() => {});
+  notifyError.mockReset();
+  client = createAppQueryClient(notifyError);
   client.setQueryData(getAuthMeQueryKey(), {
     userId: 1,
     accounts: [{ id: 42, name: "Счёт", initialBalance: 0, isOwner: true }],
@@ -47,7 +49,7 @@ afterEach(() => {
 
 describe("create category native API feedback", () => {
   it.each(CASES)(
-    "keeps one inline feedback for HTTP$statusCode with optional business code",
+    "keeps one feedback for HTTP$statusCode with optional business code",
     async (scenario) => {
       const body = {
         statusCode: scenario.statusCode,
@@ -69,12 +71,21 @@ describe("create category native API feedback", () => {
         target: { value: CATEGORY_NAME },
       });
       fireEvent.click(screen.getByRole("button", { name: "Создать" }));
-      await waitFor(() =>
-        expect(screen.getByRole("alert").textContent).toContain(
-          scenario.feedback,
-        ),
-      );
-      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      if (scenario.statusCode === 409) {
+        await waitFor(() =>
+          expect(screen.getByRole("alert").textContent).toContain(
+            scenario.feedback,
+          ),
+        );
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
+        expect(notifyError).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+        expect(notifyError).toHaveBeenCalledWith(
+          expect.objectContaining({ message: scenario.feedback }),
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+      }
       expect(screen.queryByText(BUSINESS_CODE)).toBeNull();
       expect(screen.queryByRole("button", { name: "×" })).toBeNull();
       expect(screen.getByLabelText("Наименование категории")).toHaveProperty(

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { ApiError } from "../api-error.ts";
+import { API_ERROR_FEEDBACK, API_ERROR_KIND, type ApiError } from "../api-error.ts";
 import { type ApiTransport, createApiTransport } from "../api-transport.ts";
 import { createAppQueryClient } from "../app-query.ts";
 
@@ -13,18 +13,31 @@ export type ApiRuntime = {
 export type ApiRuntimeDependencies = {
   fetch: typeof globalThis.fetch;
   notifyError: (feedback: { title: string; message: string }) => void;
+  captureMutationFeedback?: (client: QueryClient) => () => boolean;
 };
 
 export function createApiRuntime({
   fetch,
   notifyError,
+  captureMutationFeedback,
 }: ApiRuntimeDependencies): ApiRuntime {
   let isDisposed = false;
   const transport = createApiTransport(fetch);
-  const queryClient = createAppQueryClient((error) => {
-    if (isDisposed) return;
-    notifyError(getErrorFeedback(error));
-  });
+  const captureFeedbackAdmission = (client: QueryClient) => {
+    const canNotify = captureMutationFeedback?.(client);
+    return () => !isDisposed && (canNotify?.() ?? true);
+  };
+  const queryClient = createAppQueryClient(
+    (error) => {
+      if (isDisposed) return;
+      notifyError(getErrorFeedback(error, false));
+    },
+    (error) => {
+      if (isDisposed) return;
+      notifyError(getErrorFeedback(error, true));
+    },
+    captureFeedbackAdmission,
+  );
 
   return {
     transport,
@@ -37,9 +50,20 @@ export function createApiRuntime({
   };
 }
 
-function getErrorFeedback(error: ApiError) {
+function getErrorFeedback(error: ApiError, isMutation: boolean) {
+  if (isMutation && error.kind === API_ERROR_KIND.invalidResponse) {
+    return API_ERROR_FEEDBACK.invalidMutationResponse;
+  }
+
+  const defaultFeedback = isMutation
+    ? API_ERROR_FEEDBACK.action
+    : API_ERROR_FEEDBACK.request;
+
   return {
-    title: "Не удалось выполнить запрос",
+    title:
+      error.kind === API_ERROR_KIND.invalidResponse
+        ? API_ERROR_FEEDBACK.invalidResponse.title
+        : defaultFeedback.title,
     message: error.message,
   };
 }

@@ -36,23 +36,30 @@ vi.mock(
       ...actual,
       useAccountsUpdate: (options: {
         mutation: {
+          onMutate?: (variables: {
+            accountId: number;
+            data: unknown;
+          }) => unknown;
           onSuccess?: (
             data: unknown,
             variables: { accountId: number; data: unknown },
+            context: unknown,
           ) => Promise<unknown> | unknown;
         };
       }) => ({
         mutate: async (variables: { accountId: number; data: unknown }) => {
+          const context = await options.mutation.onMutate?.(variables);
           const result = await mocks.update();
-          await options.mutation.onSuccess?.(result, variables);
+          await options.mutation.onSuccess?.(result, variables, context);
           return result;
         },
         mutateAsync: async (variables: {
           accountId: number;
           data: unknown;
         }) => {
+          const context = await options.mutation.onMutate?.(variables);
           const result = await mocks.update();
-          await options.mutation.onSuccess?.(result, variables);
+          await options.mutation.onSuccess?.(result, variables, context);
           return result;
         },
       }),

@@ -103,8 +103,8 @@ describe("domain hooks keep local initial errors and share background errors", (
       '[{"id":6,"name":"Счёт","initialBalance":0,"ownerId":1,"createdAt":"2026-10-01T00:00:00.000Z"}]',
     );
     root.client.setQueryData(getAccountsListQueryKey(), [{ id: 7 }]);
-    await screen.findByText("Некорректные данные");
-    expect(screen.getByText('[{"id":7}]')).toBeTruthy();
+    await screen.findByText('[{"id":7}]');
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
 
     fetchMock.mockResolvedValueOnce(
       Response.json(errorPayload, { status: 400 }),
@@ -115,7 +115,8 @@ describe("domain hooks keep local initial errors and share background errors", (
         1,
       ),
     );
-    expect(screen.getAllByText("Некорректные данные")).toHaveLength(1);
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "×" })).toHaveLength(1);
     const queryError = root.client
       .getQueryCache()
       .getAll()
@@ -158,7 +159,8 @@ describe("domain hooks keep local initial errors and share background errors", (
     ]);
     await screen.findByText('[{"id":8,"categoryId":3,"name":"Подкатегория"}]');
     root.client.setQueryData(subcategoriesKey, [{ id: 7 }]);
-    await screen.findByText("Некорректные данные");
+    await screen.findByText("[]");
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
 
     fetchMock.mockResolvedValueOnce(
       Response.json(errorPayload, { status: 400 }),
@@ -170,7 +172,8 @@ describe("domain hooks keep local initial errors and share background errors", (
     });
     expect(screen.getAllByText("Не удалось выполнить запрос")).toHaveLength(1);
     expect(screen.queryByText("HTTP_FAILURE")).toBeNull();
-    expect(screen.getAllByText("Некорректные данные")).toHaveLength(1);
+    expect(screen.queryByText("Некорректные данные")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "×" })).toHaveLength(1);
     expect(screen.getByText("[]")).toBeTruthy();
   });
 

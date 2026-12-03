@@ -1,6 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  API_ERROR_KIND,
+  isApiError,
+} from "@/common/api/api-error.ts";
+import {
   accountsUpdate,
   getAccountsListQueryKey,
   useAccountsUpdate,
@@ -15,6 +19,7 @@ import { getSessionContext } from "@/modules/user";
 export function useUpdateAccount() {
   const queryClient = useQueryClient();
   const { transport } = useApiRuntime();
+  const session = getSessionContext(queryClient);
   function reconcileAuthMe() {
     void queryClient.invalidateQueries(
       { queryKey: getAuthMeQueryKey(), exact: true },
@@ -23,10 +28,12 @@ export function useUpdateAccount() {
   }
 
   function invalidateAccountScope(accountId: number) {
-    void queryClient.invalidateQueries({
-      queryKey: getAccountsListQueryKey(),
-    });
-    void invalidateTransactionSummary(queryClient, accountId);
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: getAccountsListQueryKey(),
+      }),
+      invalidateTransactionSummary(queryClient, accountId),
+    ]);
   }
 
   const managedMutation = useAccountsUpdate({
@@ -37,8 +44,29 @@ export function useUpdateAccount() {
           responseRefinement: (response) =>
             isAccountResponseForId(response, accountId),
         }),
-      onSuccess: (_data, variables) => {
-        invalidateAccountScope(variables.accountId);
+      onMutate: () => ({ token: session.captureRead() }),
+      onError: (error, variables, context) => {
+        if (
+          !isApiError(error) ||
+          error.kind !== API_ERROR_KIND.invalidResponse ||
+          !context?.token ||
+          !session.isCurrent(context.token)
+        ) {
+          return;
+        }
+        void Promise.all([
+          invalidateAccountScope(variables.accountId),
+          queryClient.invalidateQueries({
+            queryKey: getAuthMeQueryKey(),
+            exact: true,
+          }),
+        ]).catch(() => {
+          console.warn("Invalid account response recovery failed");
+        });
+      },
+      onSuccess: async (_data, variables, context) => {
+        if (!context?.token || !session.isCurrent(context.token)) return;
+        await invalidateAccountScope(variables.accountId);
       },
       meta: { localFeedback: true },
     },
@@ -51,9 +79,30 @@ export function useUpdateAccount() {
           responseRefinement: (response) =>
             isAccountResponseForId(response, accountId),
         }),
-      onSuccess: (_data, variables) => {
-        invalidateAccountScope(variables.accountId);
-        void queryClient.invalidateQueries({
+      onMutate: () => ({ token: session.captureRead() }),
+      onError: (error, variables, context) => {
+        if (
+          !isApiError(error) ||
+          error.kind !== API_ERROR_KIND.invalidResponse ||
+          !context?.token ||
+          !session.isCurrent(context.token)
+        ) {
+          return;
+        }
+        void Promise.all([
+          invalidateAccountScope(variables.accountId),
+          queryClient.invalidateQueries({
+            queryKey: getAuthMeQueryKey(),
+            exact: true,
+          }),
+        ]).catch(() => {
+          console.warn("Invalid account response recovery failed");
+        });
+      },
+      onSuccess: async (_data, variables, context) => {
+        if (!context?.token || !session.isCurrent(context.token)) return;
+        await invalidateAccountScope(variables.accountId);
+        await queryClient.invalidateQueries({
           queryKey: getAuthMeQueryKey(),
         });
       },

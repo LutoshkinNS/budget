@@ -2,15 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import {
+  API_ERROR_KIND,
+  ApiError,
+  getMutationFeedbackMessage,
+  normalizeApiError,
+} from "@/common/api/api-error.ts";
 import { authLogin } from "@/common/api/generate/authentication/authentication.gen.ts";
 import {
   LoginRequestDTO,
-  SuccessResponseDTO,
 } from "@/common/api/generate/model";
+import { createMutationErrorHandler } from "@/common/api/mutation-feedback.ts";
 import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken } from "@/modules/user";
 
+import { authSuccessResponseSchema } from "./auth-success-response.ts";
+import { reconcileAuthMeAfterFailure } from "./reconcile-auth-me-after-failure.ts";
 import type { LoginData } from "./types.ts";
+
+const loginMutationVariablesSchema = z.object({ data: LoginRequestDTO });
 
 type LoginOwner = {
   active: boolean;
@@ -21,19 +31,6 @@ export type LoginResult =
   | { status: "accepted"; token: SessionToken }
   | { status: "failed"; error: Error }
   | { status: "obsolete" };
-
-function asError(value: unknown): Error {
-  if (value instanceof Error) return value;
-  if (typeof value === "object" && value !== null && "message" in value) {
-    return new Error(String(value.message));
-  }
-  return new Error("Не удалось войти в аккаунт");
-}
-
-function isSuccessfulResponse(value: unknown): boolean {
-  const result = SuccessResponseDTO.safeParse(value);
-  return result.success && result.data.success;
-}
 
 export function useLogin() {
   const queryClient = useQueryClient();
@@ -59,10 +56,26 @@ export function useLogin() {
             ? {}
             : { photo_url: data.photo_url }),
         },
-        { transport },
+        {
+          transport,
+          responseRefinement: (response) =>
+            authSuccessResponseSchema.safeParse(response).success,
+        },
       ),
     retry: false,
-    meta: { localFeedback: true },
+    meta: {
+      handleError: createMutationErrorHandler(
+        loginMutationVariablesSchema,
+        (apiError) => {
+          const owner = ownerRef.current;
+          if (!owner?.active || !owner.token || !session.isCurrent(owner.token)) {
+            return false;
+          }
+          setError(apiError);
+          return true;
+        },
+      ),
+    },
   });
 
   useEffect(() => {
@@ -77,7 +90,10 @@ export function useLogin() {
     };
   }, [session]);
 
-  async function runLogin(send: () => Promise<unknown>): Promise<LoginResult> {
+  async function runLogin(
+    send: () => Promise<unknown>,
+    directFailure = false,
+  ): Promise<LoginResult> {
     const owner = ownerRef.current;
     if (!owner?.active || lockRef.current) return { status: "obsolete" };
 
@@ -97,12 +113,9 @@ export function useLogin() {
         return { status: "obsolete" };
       }
 
-      const response = await send();
+      await send();
       if (!owner.active || !session.isCurrent(token)) {
         return { status: "obsolete" };
-      }
-      if (!isSuccessfulResponse(response)) {
-        throw new Error("Некорректный ответ сервера авторизации");
       }
       const acceptedToken = session.apply(token, { type: "login-success" });
       if (!acceptedToken) return { status: "obsolete" };
@@ -112,10 +125,18 @@ export function useLogin() {
       if (!owner.active || !session.isCurrent(token)) {
         return { status: "obsolete" };
       }
-      const failure = asError(cause);
+      const failure = normalizeApiError(cause);
       const currentToken = session.apply(token, { type: "login-failure" });
       owner.token = null;
-      setError(failure);
+      if (
+        failure.kind === API_ERROR_KIND.invalidResponse &&
+        currentToken !== null
+      ) {
+        await reconcileAuthMeAfterFailure(queryClient, session, currentToken);
+      }
+      if (directFailure && owner.active && ownerRef.current === owner) {
+        setError(failure);
+      }
       return currentToken
         ? { status: "failed", error: failure }
         : { status: "obsolete" };
@@ -140,10 +161,16 @@ export function useLogin() {
       transport.requestValidated(
         "/api/v1/auth/dev-login",
         { method: "GET", refreshUnauthorized: false },
-        SuccessResponseDTO,
+        authSuccessResponseSchema,
       ),
+      true,
     );
   }
 
-  return { login, devLogin, isPending, error };
+  const errorMessage =
+    error instanceof ApiError
+      ? getMutationFeedbackMessage(error)
+      : error?.message;
+
+  return { login, devLogin, isPending, error, errorMessage };
 }

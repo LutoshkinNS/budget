@@ -22,6 +22,7 @@ import { EditTransaction } from "../edit-transaction.tsx";
 
 let runtime: ReturnType<typeof createApiRuntime>;
 let queryClient: ReturnType<typeof createApiRuntime>["queryClient"];
+const notifyError = vi.fn();
 
 const notifications = vi.hoisted(() => ({ add: vi.fn() }));
 vi.mock(import("@/common/lib/notifications"), () => ({
@@ -129,9 +130,10 @@ let defaults: ReturnType<
   ReturnType<typeof createApiRuntime>["queryClient"]["getDefaultOptions"]
 >;
 beforeEach(() => {
+  notifyError.mockReset();
   runtime = createApiRuntime({
     fetch: (input, init) => globalThis.fetch(input, init),
-    notifyError: () => {},
+    notifyError,
   });
   queryClient = runtime.queryClient;
   defaults = queryClient.getDefaultOptions();
@@ -619,7 +621,7 @@ describe("edit transaction loading and workflow lifetime", () => {
     },
   );
 
-  it("keeps PATCH error local, allows retry, prevents duplicate submit and finishes before invalidation GET", async () => {
+  it("reports PATCH error once globally, allows retry, prevents duplicate submit and finishes before invalidation GET", async () => {
     const first = barrier();
     const second = barrier();
     const refresh = barrier();
@@ -663,10 +665,14 @@ describe("edit transaction loading and workflow lifetime", () => {
         ),
       );
       await waitFor(() =>
-        expect(screen.getByRole("alert").textContent).toContain(
-          "Не удалось сохранить операцию",
+        expect(notifyError).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            title: "Не удалось выполнить действие",
+            message: "Invalid data",
+          }),
         ),
       );
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(input("Комментарий").value).toBe("Черновик");
       expect(onSaved).not.toHaveBeenCalled();
       expect(notifications.add).not.toHaveBeenCalled();
