@@ -140,7 +140,9 @@ describe("ByTelegram", () => {
         "/api/v1/auth/login",
         expect.objectContaining({ method: "POST" }),
       );
-      expect(screen.getByText("Выполняется вход…")).not.toBeNull();
+      expect(
+        screen.getByRole("status", { name: "Выполняется вход" }),
+      ).not.toBeNull();
 
       rerender(loginScreen());
       expect(getWidgetScript()).toBe(initialScript);

@@ -1,13 +1,25 @@
-import { Suspense } from "react";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { type ReactElement, type ReactNode, Suspense } from "react";
+import {
+  type AnyRouter,
+  createRouter,
+  RouterProvider,
+  useRouterState,
+} from "@tanstack/react-router";
 
 import { lazyDevComponent } from "@/common/lib/lazyDevComponent";
 import { NotificationsProvider } from "@/common/lib/notifications";
 
 import { routeTree } from "./routes/routeTree.gen";
+import { AppPending } from "./app-pending.tsx";
 import { QueryProvider } from "./query-provider.tsx";
 
-const router = createRouter({ routeTree });
+const router = createRouter({
+  routeTree,
+  InnerWrap: RouterStartup,
+  defaultPendingComponent: AppPending,
+  defaultPendingMs: 0,
+  defaultPendingMinMs: 0,
+});
 
 const ReactQueryDevtools = lazyDevComponent(
   () => import("@tanstack/react-query-devtools"),
@@ -24,9 +36,7 @@ function App() {
   return (
     <NotificationsProvider>
       <QueryProvider>
-        <Suspense fallback={<div>Loading...</div>}>
-          <RouterProvider router={router} />
-        </Suspense>
+        <RouterProvider router={router} />
         {ReactQueryDevtools && (
           <Suspense fallback={null}>
             <ReactQueryDevtools />
@@ -34,6 +44,19 @@ function App() {
         )}
       </QueryProvider>
     </NotificationsProvider>
+  );
+}
+
+function RouterStartup({ children }: { children: ReactNode }): ReactElement {
+  const isInitialLoad = useRouterState<AnyRouter, boolean>({
+    select: (state) => state.matches.length === 0,
+  });
+
+  return (
+    <>
+      {isInitialLoad && <AppPending />}
+      {children}
+    </>
   );
 }
 

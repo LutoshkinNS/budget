@@ -53,6 +53,7 @@ vi.mock(import("@/modules/navigation"), () => ({
 }));
 
 const key = getAuthMeQueryKey();
+const APP_PENDING_SELECTOR = "[data-app-pending]";
 const me = { userId: 1, accounts: [] };
 const fetchMock = vi.fn<typeof fetch>();
 let client: QueryClient;
@@ -115,7 +116,10 @@ describe("private auth boundary", () => {
         );
         expect(mountPrivate).not.toHaveBeenCalled();
         if (failure !== "invalid cache") {
-          expect(screen.getByRole("status")).not.toBeNull();
+          const pendingMarker = document.querySelector(APP_PENDING_SELECTOR);
+          expect(pendingMarker).not.toBeNull();
+          expect(pendingMarker).toHaveProperty("hidden", true);
+          expect(pendingMarker?.getAttribute("aria-hidden")).toBe("true");
           expect(
             screen.queryByRole("textbox", { name: "Черновик" }),
           ).toBeNull();
@@ -126,6 +130,7 @@ describe("private auth boundary", () => {
             read.resolve(Response.json({ accounts: [] }));
         }
         const retry = await screen.findByRole("button", { name: /повторить/i });
+        expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
         expect(screen.queryByRole("textbox", { name: "Черновик" })).toBeNull();
         expect(mountPrivate).not.toHaveBeenCalled();
         expect(navigate).not.toHaveBeenCalled();
@@ -136,6 +141,7 @@ describe("private auth boundary", () => {
           await screen.findByRole("textbox", { name: "Черновик" }),
         ).not.toBeNull();
         expect(mountPrivate).toHaveBeenCalledTimes(1);
+        expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
       } finally {
         read.resolve(Response.json(me));
       }
@@ -159,6 +165,37 @@ describe("private auth boundary", () => {
       expect(navigate).toHaveBeenCalledWith({ to: "/login", replace: true }),
     );
     expect(screen.queryByRole("textbox", { name: "Черновик" })).toBeNull();
+    expect(document.querySelector(APP_PENDING_SELECTOR)).not.toBeNull();
+  });
+
+  it("keeps usable private data unmarked during a failed background auth refresh", async () => {
+    client.setQueryData(key, me);
+    const read = deferred<Response>();
+    fetchMock.mockReturnValueOnce(read.promise);
+    renderPrivate();
+    const draft = screen.getByRole("textbox", { name: "Черновик" });
+    fireEvent.change(draft, { target: { value: "Сохранённый ввод" } });
+
+    try {
+      act(() => {
+        void client.invalidateQueries({ queryKey: key });
+      });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+      expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
+      expect(screen.getByRole("textbox", { name: "Черновик" })).toBe(draft);
+      expect(draft).toHaveProperty("value", "Сохранённый ввод");
+
+      await act(async () => read.resolve(errorResponse(500)));
+      await screen.findByText(/Не удалось обновить данные авторизации/);
+
+      expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
+      expect(screen.getByRole("textbox", { name: "Черновик" })).toBe(draft);
+      expect(draft).toHaveProperty("value", "Сохранённый ввод");
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      read.resolve(Response.json(me));
+    }
   });
 
   it("retires an expired initial attempt and ignores a transport response after navigation", async () => {
@@ -173,6 +210,7 @@ describe("private auth boundary", () => {
       });
 
       expect(navigate).toHaveBeenCalledWith({ to: "/login", replace: true });
+      expect(document.querySelector(APP_PENDING_SELECTOR)).not.toBeNull();
       expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
       await act(async () => {
         read.resolve(Response.json(me));

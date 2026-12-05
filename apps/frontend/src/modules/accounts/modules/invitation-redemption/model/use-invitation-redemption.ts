@@ -18,7 +18,14 @@ import { createMutationErrorHandler } from "@/common/api/mutation-feedback.ts";
 import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { getSessionContext, type SessionToken, useMe } from "@/modules/user";
 
-type Phase = "checking" | "redeeming" | "refreshing" | "error" | "complete";
+export const REDEEMING_PHASE = "redeeming";
+
+type Phase =
+  | "checking"
+  | typeof REDEEMING_PHASE
+  | "refreshing"
+  | "error"
+  | "complete";
 type WorkflowOwner = {
   code: string;
   actorId: number | undefined;
@@ -175,7 +182,7 @@ export function useInvitationRedemption(code: string) {
       const attemptOwner = owner.current;
       attemptOwner.started = true;
       handledMutationId.current = undefined;
-      setPhase("redeeming");
+      setPhase(REDEEMING_PHASE);
       setMessage(undefined);
       try {
         const response = await mutation.mutateAsync({

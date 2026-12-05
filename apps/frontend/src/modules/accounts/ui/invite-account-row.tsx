@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { isApiError } from "@/common/api/api-error.ts";
 import type { UserInfoDTO } from "@/common/api/generate/model";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 
 import { useCreateInvitation } from "../model/use-create-invitation.ts";
 
@@ -51,30 +52,40 @@ export function InviteAccountRow({ account }: { account: Account }) {
   }
 
   return (
-    <div className={styles.row} role="group" aria-label={account.name}>
-      <span className={styles.accountName}>{account.name} -&gt;</span>
-      <button
-        type="button"
-        onClick={() => void handleCreateInvitation()}
-        disabled={isPending}
-      >
-        {errorMessage ? "Повторить" : isPending ? "Создание..." : "Пригласить"}
-      </button>
-      {inviteLink && (
-        <div className={styles.result}>
-          <a href={inviteLink}>{inviteLink}</a>
-          <button type="button" onClick={() => void handleCopy()}>
-            Копировать ссылку
-          </button>
-          <p>Действительна 72 часа</p>
-        </div>
-      )}
-      {copyMessage && <p role="status">{copyMessage}</p>}
-      {errorMessage && (
-        <div role="alert">
-          <p>{errorMessage}</p>
-        </div>
-      )}
-    </div>
+    <PendingRegion
+      pending={isPending}
+      label="Создаём приглашение"
+      compact
+    >
+      <div className={styles.row} role="group" aria-label={account.name}>
+        <span className={styles.accountName}>{account.name} -&gt;</span>
+        <button
+          type="button"
+          onClick={() => void handleCreateInvitation()}
+          disabled={isPending}
+        >
+          {errorMessage
+            ? "Повторить"
+            : isPending
+              ? "Создание..."
+              : "Пригласить"}
+        </button>
+        {inviteLink && (
+          <div className={styles.result}>
+            <a href={inviteLink}>{inviteLink}</a>
+            <button type="button" onClick={() => void handleCopy()}>
+              Копировать ссылку
+            </button>
+            <p>Действительна 72 часа</p>
+          </div>
+        )}
+        {copyMessage && <p role="status">{copyMessage}</p>}
+        {errorMessage && (
+          <div role="alert">
+            <p>{errorMessage}</p>
+          </div>
+        )}
+      </div>
+    </PendingRegion>
   );
 }

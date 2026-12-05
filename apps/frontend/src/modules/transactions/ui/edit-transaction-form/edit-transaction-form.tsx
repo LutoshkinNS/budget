@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isApiError } from "@/common/api/api-error.ts";
 import type { TransactionDTO } from "@/common/api/generate/model";
 import { Input } from "@/common/ui/input/Input";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { Skeleton } from "@/common/ui/skeleton/skeleton.tsx";
 import { useCategories } from "@/modules/categories";
 import {
@@ -126,120 +127,126 @@ export function EditTransactionForm({
   );
 
   return (
-    <form className={s.form} onSubmit={handleSubmit}>
-      <fieldset className={s.fields} disabled={isBusy}>
-        <label className={s.field}>
-          <span className={s.label}>Сумма</span>
-          <Input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-        </label>
-        <label className={s.field}>
-          <span className={s.label}>Дата</span>
-          <Input
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
-        </label>
-        <label className={s.field}>
-          <span className={s.label}>Комментарий</span>
-          <Input
-            type="text"
-            placeholder="добавить комментарий"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </label>
-        <label className={s.field}>
-          <span className={s.label}>Категория</span>
-          {categoriesQuery.isLoading && !categoriesQuery.hasValidData ? (
-            <span
-              className={s.categoryLoading}
-              role="status"
-              aria-label="Загрузка категорий"
-            >
-              <Skeleton
-                {...(s.categorySkeleton
-                  ? { className: s.categorySkeleton }
-                  : {})}
-              />
-            </span>
-          ) : (
-            <select
-              className={s.select}
-              value={categoryId}
-              onChange={(event) => setCategoryId(Number(event.target.value))}
-            >
-              {!categoryExists && (
-                <option value={categoryId}>Текущая категория</option>
-              )}
-              {categoriesQuery.data.length === 0 && (
-                <option value={categoryId}>Категории недоступны</option>
-              )}
-              {categoriesQuery.data.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {categoriesQuery.isFetching && categoriesQuery.hasValidData ? (
-            <span
-              className={s.message}
-              role="status"
-              aria-label="Обновляются категории"
-            >
-              Обновляются категории…
-            </span>
-          ) : null}
-          {categoriesQuery.isError && (
-            <span className={s.message} role="status">
-              Не удалось загрузить категории. Текущий выбор сохранён.{" "}
-              <button
-                className={s.inlineButton}
-                type="button"
-                onClick={() => void categoriesQuery.refetch()}
+    <PendingRegion
+      pending={isLoading}
+      label="Сохраняем операцию"
+      className={s.pendingRegion}
+    >
+      <form className={s.form} onSubmit={handleSubmit}>
+        <fieldset className={s.fields} disabled={isBusy}>
+          <label className={s.field}>
+            <span className={s.label}>Сумма</span>
+            <Input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </label>
+          <label className={s.field}>
+            <span className={s.label}>Дата</span>
+            <Input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </label>
+          <label className={s.field}>
+            <span className={s.label}>Комментарий</span>
+            <Input
+              type="text"
+              placeholder="добавить комментарий"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          <label className={s.field}>
+            <span className={s.label}>Категория</span>
+            {categoriesQuery.isLoading && !categoriesQuery.hasValidData ? (
+              <span
+                className={s.categoryLoading}
+                role="status"
+                aria-label="Загрузка категорий"
               >
-                Повторить
-              </button>
-            </span>
-          )}
-        </label>
-      </fieldset>
-      {unavailable && (
-        <p className={s.message} role="alert">
-          Операция недоступна. Изменения пока нельзя сохранить.
-        </p>
-      )}
-      {saveError && !unavailable && (
-        <p className={s.message} role="alert">
-          {saveError}
-        </p>
-      )}
-      <div className={s.actions}>
-        {unavailable && onRetryUnavailable ? (
+                <Skeleton
+                  {...(s.categorySkeleton
+                    ? { className: s.categorySkeleton }
+                    : {})}
+                />
+              </span>
+            ) : (
+              <select
+                className={s.select}
+                value={categoryId}
+                onChange={(event) => setCategoryId(Number(event.target.value))}
+              >
+                {!categoryExists && (
+                  <option value={categoryId}>Текущая категория</option>
+                )}
+                {categoriesQuery.data.length === 0 && (
+                  <option value={categoryId}>Категории недоступны</option>
+                )}
+                {categoriesQuery.data.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {categoriesQuery.isFetching && categoriesQuery.hasValidData ? (
+              <span
+                className={s.message}
+                role="status"
+                aria-label="Обновляются категории"
+              >
+                Обновляются категории…
+              </span>
+            ) : null}
+            {categoriesQuery.isError && (
+              <span className={s.message} role="status">
+                Не удалось загрузить категории. Текущий выбор сохранён.{" "}
+                <button
+                  className={s.inlineButton}
+                  type="button"
+                  onClick={() => void categoriesQuery.refetch()}
+                >
+                  Повторить
+                </button>
+              </span>
+            )}
+          </label>
+        </fieldset>
+        {unavailable && (
+          <p className={s.message} role="alert">
+            Операция недоступна. Изменения пока нельзя сохранить.
+          </p>
+        )}
+        {saveError && !unavailable && (
+          <p className={s.message} role="alert">
+            {saveError}
+          </p>
+        )}
+        <div className={s.actions}>
+          {unavailable && onRetryUnavailable ? (
+            <button
+              className={s.submit}
+              type="button"
+              disabled={checkingAvailability}
+              onClick={() => void retryAvailability()}
+            >
+              {checkingAvailability ? "Проверка..." : "Проверить доступ"}
+            </button>
+          ) : null}
           <button
             className={s.submit}
-            type="button"
-            disabled={checkingAvailability}
-            onClick={() => void retryAvailability()}
+            type="submit"
+            disabled={isBusy || !canSubmit}
           >
-            {checkingAvailability ? "Проверка..." : "Проверить доступ"}
+            {isLoading ? "Сохранение..." : "Сохранить"}
           </button>
-        ) : null}
-        <button
-          className={s.submit}
-          type="submit"
-          disabled={isBusy || !canSubmit}
-        >
-          {isLoading ? "Сохранение..." : "Сохранить"}
-        </button>
-      </div>
-    </form>
+        </div>
+      </form>
+    </PendingRegion>
   );
 }

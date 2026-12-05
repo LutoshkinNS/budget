@@ -4,6 +4,7 @@ import { isApiError } from "@/common/api/api-error.ts";
 import { AccountAvatar } from "@/common/ui/account-avatar/AccountAvatar";
 import { Input } from "@/common/ui/input/Input";
 import { NumericKeyboard } from "@/common/ui/numeric-keyboard/ui/numeric-keyboard.tsx";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { CategoryPicker } from "@/modules/category-selection";
 import { useCurrentAccountId, useMe } from "@/modules/user";
 
@@ -60,14 +61,18 @@ export function CreateTransaction() {
   };
 
   return (
-    <div>
+    <PendingRegion
+      pending={isSaving}
+      label="Сохраняем операцию"
+      className={s.pendingRegion}
+    >
       <div className={s.header}>
         <h3 className={s.title}>
           внести {type === "expense" ? "расход" : "доход"}
         </h3>
         {currentAccount && <AccountAvatar name={currentAccount.name} />}
       </div>
-      <fieldset className={s.form} disabled={isSaving}>
+      <fieldset disabled={isSaving} className={s.form}>
         <div className={s.typeSwitch} role="group" aria-label="тип операции">
           <button
             className={type === "expense" ? s.typeSwitchActive : undefined}
@@ -117,6 +122,6 @@ export function CreateTransaction() {
           }}
         />
       </fieldset>
-    </div>
+    </PendingRegion>
   );
 }

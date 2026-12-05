@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { getSessionContext } from "@/modules/user";
 
 import { useLogout } from "../model/use-logout.ts";
@@ -21,12 +22,13 @@ export function Logout() {
   }
 
   return (
-    <div>
-      <button type="button" disabled={isPending} onClick={handleLogout}>
-        Выйти
-      </button>
-      {isPending && <p role="status">Выполняется выход…</p>}
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-    </div>
+    <PendingRegion pending={isPending} label="Выполняется выход" compact>
+      <div>
+        <button type="button" disabled={isPending} onClick={handleLogout}>
+          Выйти
+        </button>
+        {errorMessage && <p role="alert">{errorMessage}</p>}
+      </div>
+    </PendingRegion>
   );
 }

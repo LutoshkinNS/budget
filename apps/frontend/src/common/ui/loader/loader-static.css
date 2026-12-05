@@ -1,0 +1,56 @@
+.budget-loader-page {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100dvh;
+  color-scheme: light dark;
+  color: light-dark(#242229, #f3f3f3);
+  background-color: light-dark(#f4f4f4, #242229);
+}
+
+.budget-loader {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background-color: light-dark(#f4f4f4, #242229);
+}
+
+#root:empty + .budget-loader {
+  display: grid;
+}
+
+#root:has([data-app-pending]) + .budget-loader {
+  display: grid;
+}
+
+.budget-loader img {
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+  animation: budget-loader-pulse 2s ease-in-out infinite;
+}
+
+@keyframes budget-loader-pulse {
+  0% {
+    transform: scale(1) rotate(-10deg);
+  }
+  25% {
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    transform: scale(1) rotate(10deg);
+  }
+  75% {
+    transform: scale(0.85) rotate(0deg);
+  }
+  100% {
+    transform: scale(1) rotate(-10deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-loader img {
+    animation: none;
+  }
+}

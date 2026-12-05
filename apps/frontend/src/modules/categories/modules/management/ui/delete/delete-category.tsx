@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { FormBlock } from "@/common/ui/form-block/FormBlock.tsx";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { SimpleError } from "@/common/ui/simple-error/SimpleError.tsx";
 import { useCurrentAccountId } from "@/modules/user";
 
@@ -54,35 +55,37 @@ export function DeleteCategoryForm({ type }: DeleteCategoryProps) {
   };
 
   return (
-    <FormBlock
+    <PendingRegion
+      pending={pending}
+      label="Удаляем категорию"
       className={styles.form}
-      legend={"Удаление категории"}
-      onSubmit={handleSubmit}
     >
-      <CategoriesSelect
-        type={type}
-        value={formState.categoryId}
-        disabled={pending}
-        onChange={(e) =>
-          setFormState((formState) => ({
-            ...formState,
-            categoryId: e.target.value,
-          }))
-        }
-      />
-      {isError && accountId != null && (
-        <div role="alert">
-          <SimpleError>
-            Не удалось удалить категорию. Попробуйте ещё раз.
-          </SimpleError>
-        </div>
-      )}
-      <button
-        type="submit"
-        disabled={accountId == null || pending || !formState.categoryId}
-      >
-        {pending ? "Удаление…" : "Удалить"}
-      </button>
-    </FormBlock>
+      <FormBlock legend={"Удаление категории"} onSubmit={handleSubmit}>
+        <CategoriesSelect
+          type={type}
+          value={formState.categoryId}
+          disabled={pending}
+          onChange={(e) =>
+            setFormState((formState) => ({
+              ...formState,
+              categoryId: e.target.value,
+            }))
+          }
+        />
+        {isError && accountId != null && (
+          <div role="alert">
+            <SimpleError>
+              Не удалось удалить категорию. Попробуйте ещё раз.
+            </SimpleError>
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={accountId == null || pending || !formState.categoryId}
+        >
+          {pending ? "Удаление…" : "Удалить"}
+        </button>
+      </FormBlock>
+    </PendingRegion>
   );
 }

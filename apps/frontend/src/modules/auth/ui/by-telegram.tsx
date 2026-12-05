@@ -12,6 +12,7 @@ import { z } from "zod";
 import { LoginRequestDTO } from "@/common/api/generate/model";
 import { useApiRuntime } from "@/common/api/runtime/api-runtime-context.tsx";
 import { useNotifications } from "@/common/lib/notifications";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { getSessionContext } from "@/modules/user";
 
 import { INVITE_CODE_KEY } from "../model/constants.ts";
@@ -188,29 +189,35 @@ export function ByTelegram() {
   }
 
   return (
-    <div className={s.container}>
-      <div ref={containerRef} />
-      {isPending && <p role="status">Выполняется вход…</p>}
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-      {showFallback && (
-        <div className={s.fallback} role="status">
-          <p>Не получается войти через Telegram?</p>
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={() => {
-              if (!isPending) window.location.reload();
-            }}
-          >
-            Обновить страницу
+    <PendingRegion
+      pending={isPending}
+      label="Выполняется вход"
+      compact
+      className={s.container}
+    >
+      <div>
+        <div ref={containerRef} />
+        {errorMessage && <p role="alert">{errorMessage}</p>}
+        {showFallback && (
+          <div className={s.fallback} role="status">
+            <p>Не получается войти через Telegram?</p>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => {
+                if (!isPending) window.location.reload();
+              }}
+            >
+              Обновить страницу
+            </button>
+          </div>
+        )}
+        {import.meta.env.DEV && (
+          <button type="button" disabled={isPending} onClick={handleDevLogin}>
+            Dev login
           </button>
-        </div>
-      )}
-      {import.meta.env.DEV && (
-        <button type="button" disabled={isPending} onClick={handleDevLogin}>
-          Dev login
-        </button>
-      )}
-    </div>
+        )}
+      </div>
+    </PendingRegion>
   );
 }

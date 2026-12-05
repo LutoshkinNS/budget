@@ -1,0 +1,39 @@
+.region {
+  position: relative;
+  min-width: 0;
+}
+
+.content {
+  min-width: 0;
+}
+
+.pending {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--app-bg-color) 76%, transparent);
+  border-radius: 12px;
+}
+
+.pending img {
+  width: 80px;
+  height: 80px;
+}
+
+.compact .pending {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--app-bg-color) 84%, transparent);
+}
+
+.compact {
+  display: grid;
+  min-height: 40px;
+  align-items: center;
+}
+
+.compact .pending img {
+  width: 28px;
+  height: 28px;
+}

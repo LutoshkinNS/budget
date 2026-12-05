@@ -1,4 +1,5 @@
 import type { TransactionDTO } from "@/common/api/generate/model";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { CategoryIcon, useCategories } from "@/modules/categories";
 
 import { useDeleteTransaction } from "../../model/mutations/use-delete-transaction.ts";
@@ -40,35 +41,39 @@ export function TransactionDayItem({
   };
 
   return (
-    <div className={s.transactionItem}>
-      <button
-        type="button"
-        className={s.transactionMain}
-        disabled={isDeleting}
-        onClick={handleEdit}
-      >
-        <div className={s.transactionCategory}>
-          <span className={s.transactionCategoryName}>
-            <CategoryIcon iconKey={category?.iconKey} />
-            <span>{category?.name ?? "—"}</span>
-          </span>
-          {transaction.description && (
-            <span className={s.transactionDescription}>
-              {transaction.description}
+    <PendingRegion pending={isDeleting} label="Удаляем операцию" compact>
+      <div className={s.transactionItem}>
+        <button
+          type="button"
+          className={s.transactionMain}
+          disabled={isDeleting}
+          onClick={handleEdit}
+        >
+          <div className={s.transactionCategory}>
+            <span className={s.transactionCategoryName}>
+              <CategoryIcon iconKey={category?.iconKey} />
+              <span>{category?.name ?? "—"}</span>
             </span>
-          )}
-        </div>
-        <span className={s.transactionAmount}>{formatAmount(transaction)}</span>
-      </button>
-      <button
-        type="button"
-        className={s.deleteButton}
-        aria-label={deleteLabel}
-        disabled={isDeleting}
-        onClick={handleDelete}
-      >
-        ×
-      </button>
-    </div>
+            {transaction.description && (
+              <span className={s.transactionDescription}>
+                {transaction.description}
+              </span>
+            )}
+          </div>
+          <span className={s.transactionAmount}>
+            {formatAmount(transaction)}
+          </span>
+        </button>
+        <button
+          type="button"
+          className={s.deleteButton}
+          aria-label={deleteLabel}
+          disabled={isDeleting}
+          onClick={handleDelete}
+        >
+          ×
+        </button>
+      </div>
+    </PendingRegion>
   );
 }

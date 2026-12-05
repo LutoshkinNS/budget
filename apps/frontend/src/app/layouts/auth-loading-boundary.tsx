@@ -3,8 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { Skeleton } from "@/common/ui/skeleton/skeleton";
 import { useMe } from "@/modules/user";
+
+import { AppPending } from "../app-pending.tsx";
 
 import styles from "./auth-loading-boundary.module.css";
 
@@ -38,20 +39,19 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
 
   useEffect(() => {
     if (!isLoading || authTimedOut) return;
-    const timeoutId = window.setTimeout(
-      () => {
-        setAuthTimedOut(true);
-        void queryClient.cancelQueries({
-          queryKey: getAuthMeQueryKey(),
-          exact: true,
-        });
-      },
-      AUTH_LOAD_TIMEOUT_MS,
-    );
+    const timeoutId = window.setTimeout(() => {
+      setAuthTimedOut(true);
+      void queryClient.cancelQueries({
+        queryKey: getAuthMeQueryKey(),
+        exact: true,
+      });
+    }, AUTH_LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(timeoutId);
   }, [authTimedOut, isLoading, queryClient]);
 
-  if (isUnauthorized || authTimedOut) return null;
+  if (isUnauthorized || authTimedOut || isLoading) {
+    return <AppPending />;
+  }
   if (data) {
     return (
       <>
@@ -81,14 +81,6 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
           Повторить
         </button>
       </section>
-    );
-  }
-  if (isLoading) {
-    return (
-      <div className={styles.loading} role="status" aria-label="Проверка входа">
-        <Skeleton className={styles.loadingLine ?? ""} />
-        <Skeleton className={styles.loadingCard ?? ""} />
-      </div>
     );
   }
   return (

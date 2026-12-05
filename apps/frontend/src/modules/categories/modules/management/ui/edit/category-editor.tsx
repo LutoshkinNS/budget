@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { CategoryDTO } from "@/common/api/generate/model";
+import { PendingRegion } from "@/common/ui/pending-region/pending-region.tsx";
 import { SimpleError } from "@/common/ui/simple-error/SimpleError";
 import {
   getCurrentAccountIdSnapshot,
@@ -89,38 +90,39 @@ export function CategoryEditor({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
-      <fieldset disabled={pending} className={styles.fieldset}>
-        <legend>Редактирование категории {category.name}</legend>
-        <p>
-          <label htmlFor={nameId}>Наименование категории</label>
-          <input
-            id={nameId}
-            name="name"
-            type="text"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
+    <PendingRegion pending={pending} label="Сохраняем категорию">
+      <form onSubmit={handleSubmit} noValidate>
+        <fieldset disabled={pending} className={styles.fieldset}>
+          <legend>Редактирование категории {category.name}</legend>
+          <p>
+            <label htmlFor={nameId}>Наименование категории</label>
+            <input
+              id={nameId}
+              name="name"
+              type="text"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+            />
+          </p>
+          <CategoryIconPicker
+            value={iconKey}
+            onChange={setIconKey}
+            disabled={pending}
           />
-        </p>
-        <CategoryIconPicker
-          value={iconKey}
-          onChange={setIconKey}
-          disabled={pending}
-        />
-        {inputError && <SimpleError>{inputError}</SimpleError>}
-        {errorMessage && <SimpleError>{errorMessage}</SimpleError>}
-        <div className={styles.actions}>
-          <button type="submit" disabled={pending}>
-            Сохранить
-          </button>
-          <button type="button" disabled={pending} onClick={onClose}>
-            Отмена
-          </button>
-        </div>
-        {pending && <p role="status">Сохранение...</p>}
-      </fieldset>
-    </form>
+          {inputError && <SimpleError>{inputError}</SimpleError>}
+          {errorMessage && <SimpleError>{errorMessage}</SimpleError>}
+          <div className={styles.actions}>
+            <button type="submit" disabled={pending}>
+              Сохранить
+            </button>
+            <button type="button" disabled={pending} onClick={onClose}>
+              Отмена
+            </button>
+          </div>
+          {pending && <p role="status">Сохранение...</p>}
+        </fieldset>
+      </form>
+    </PendingRegion>
   );
 }
-
