@@ -32,12 +32,13 @@ export function TransactionDayItem({
     onEdit(transaction.id);
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     const confirmed = window.confirm(deleteLabel + "?");
 
     if (!confirmed) return;
 
-    await deleteTransaction(transaction.id);
+    // Уведомление об ошибке уже отправляет общий обработчик мутаций.
+    void deleteTransaction(transaction.id).catch(() => undefined);
   };
 
   return (
