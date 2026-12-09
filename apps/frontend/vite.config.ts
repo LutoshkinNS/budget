@@ -85,6 +85,22 @@ export default defineConfig(({ command, mode }) => {
     publicDir: path.resolve(__dirname, "./src/app/public"),
     build: {
       target: "es2022",
+      rollupOptions: {
+        treeshake: {
+          moduleSideEffects: (id) => {
+            const isGeneratedModel =
+              /[\\/]common[\\/]api[\\/]generate[\\/]model[\\/].+\.gen\.ts$/.test(
+                id,
+              );
+            const isCategoryManagementModule =
+              /[\\/]modules[\\/]categories[\\/]modules[\\/]management[\\/].+\.[jt]sx?$/.test(
+                id,
+              );
+
+            return !isGeneratedModel && !isCategoryManagementModule;
+          },
+        },
+      },
     },
     define: {
       __API_BASE_URL__: JSON.stringify(apiBaseUrl),
