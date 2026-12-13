@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { TransactionCreateDTO } from "@/common/api/generate/model";
@@ -22,12 +23,16 @@ export function useCreateTransaction() {
   const queryClient = useQueryClient();
   const { transport } = useApiRuntime();
   const session = getSessionContext(queryClient);
+  const diagnosticActionIdRef = useRef<string | undefined>(undefined);
 
   const mutation = useTransactionsCreate({
     mutation: {
       mutationFn: ({ accountId, data }) =>
         transactionsCreate(accountId, data, {
           transport,
+          ...(diagnosticActionIdRef.current
+            ? { diagnosticActionId: diagnosticActionIdRef.current }
+            : {}),
           responseRefinement: (response) =>
             matchesTransactionScope(response, accountId),
         }),
@@ -53,7 +58,10 @@ export function useCreateTransaction() {
     },
   });
 
-  const createTransaction = (data: TransactionCreateDTO) => {
+  const createTransaction = (
+    data: TransactionCreateDTO,
+    diagnosticActionId?: string,
+  ) => {
     const validation = TransactionCreateDTO.safeParse(data);
 
     if (!validation.success) {
@@ -61,15 +69,21 @@ export function useCreateTransaction() {
     }
 
     const { date, description, ...rest } = validation.data;
+    const accountId = requireCurrentAccountId(queryClient);
 
-    return mutation.mutateAsync({
-      accountId: requireCurrentAccountId(queryClient),
-      data: {
-        ...rest,
-        ...(!!date && { date }),
-        ...(!!description && { description }),
-      },
-    });
+    diagnosticActionIdRef.current = diagnosticActionId;
+    return mutation
+      .mutateAsync({
+        accountId,
+        data: {
+          ...rest,
+          ...(!!date && { date }),
+          ...(!!description && { description }),
+        },
+      })
+      .finally(() => {
+        diagnosticActionIdRef.current = undefined;
+      });
   };
 
   return {

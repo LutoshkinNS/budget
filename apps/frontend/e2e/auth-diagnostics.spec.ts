@@ -1,0 +1,282 @@
+import { expect, type Page, type Route } from "@playwright/test";
+
+import { CategoryDTO, TransactionDTO } from "../src/common/api/generate/model";
+
+import { test } from "./support/backend-fixture";
+
+const PATHS = {
+  me: "/api/v1/auth/me",
+  refresh: "/api/v1/auth/refresh",
+  events: "/api/v1/auth/client-event",
+  transactions: "/api/v1/accounts/1/transactions",
+  categories: "/api/v1/accounts/1/categories",
+  login: "/api/v1/auth/dev-login",
+} as const;
+
+type DiagnosticEvent = Record<string, unknown>;
+const pendingProfiles = new Set<Route>();
+
+test.afterEach(async () => {
+  await Promise.all(
+    [...pendingProfiles].map((route) => route.abort().catch(() => undefined)),
+  );
+  pendingProfiles.clear();
+});
+
+function collectEvents(route: Route, events: DiagnosticEvent[]) {
+  if (new URL(route.request().url()).pathname !== PATHS.events) return;
+  const payload: unknown = route.request().postDataJSON();
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("events" in payload) ||
+    !Array.isArray(payload.events)
+  )
+    return;
+  for (const event of payload.events) {
+    if (typeof event === "object" && event !== null) events.push(event);
+  }
+}
+
+async function resumeWithStaleProfile(page: Page) {
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`saves an expense under the auth banner and links category, 401 and refresh: ${colorScheme}`, async ({
+    page,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    await page.clock.install();
+    await page.emulateMedia({ colorScheme });
+    expect((await page.request.get(backend.url + PATHS.login)).ok()).toBe(true);
+    const categoryResponse = await page.request.post(
+      backend.url + PATHS.categories,
+      { data: { name: `Диагностика ${colorScheme}`, type: "expense" } },
+    );
+    expect(categoryResponse.ok()).toBe(true);
+    const category = CategoryDTO.parse(await categoryResponse.json());
+    const events: DiagnosticEvent[] = [];
+    let delayProfile = false;
+    let expenseAttempts = 0;
+    let refreshes = 0;
+    await page.route("https://telegram.org/**", (route) => route.abort());
+    await page.route("**/api/v1/**", async (route) => {
+      collectEvents(route, events);
+      const { pathname, search } = new URL(route.request().url());
+      if (pathname === PATHS.me && delayProfile) {
+        pendingProfiles.add(route);
+        return;
+      }
+      if (pathname === PATHS.refresh) refreshes++;
+      if (
+        pathname === PATHS.transactions &&
+        route.request().method() === "POST" &&
+        ++expenseAttempts === 1
+      ) {
+        await route.fulfill({
+          status: 401,
+          json: {
+            statusCode: 401,
+            code: "UNAUTHORIZED",
+            message: "Требуется вход",
+          },
+        });
+        return;
+      }
+      const response = await route.fetch({
+        url: backend.url + pathname + search,
+      });
+      await route.fulfill({ response });
+    });
+    await page.goto("/");
+    const choose = page.getByRole("button", {
+      name: category.name,
+      exact: true,
+    });
+    await expect(choose).toBeVisible({ timeout: 30_000 });
+    await page
+      .getByPlaceholder("добавить комментарий")
+      .fill("PRIVATE_EXPENSE_MARKER");
+    await page.getByRole("button", { name: "7", exact: true }).click();
+    delayProfile = true;
+    await resumeWithStaleProfile(page);
+    await expect(
+      page.getByText("Обновляем данные авторизации…", { exact: true }),
+    ).toBeVisible();
+    await expect(choose).toBeEnabled();
+    const created = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === PATHS.transactions &&
+        response.request().method() === "POST" &&
+        response.status() === 200,
+    );
+    await choose.click();
+    const transaction = TransactionDTO.parse(await (await created).json());
+    expect(transaction).toMatchObject({
+      amount: 7,
+      description: "PRIVATE_EXPENSE_MARKER",
+    });
+    expect(expenseAttempts).toBe(2);
+    expect(refreshes).toBe(1);
+    await expect(page.getByPlaceholder("добавить комментарий")).toHaveValue("");
+    await expect
+      .poll(() =>
+        events.some((event) => event.event === "transaction_request_succeeded"),
+      )
+      .toBe(true);
+    const selected = events.find(
+      (event) => event.event === "transaction_category_selected",
+    );
+    const failed = events.find(
+      (event) => event.event === "transaction_request_failed",
+    );
+    const succeeded = events.find(
+      (event) => event.event === "transaction_request_succeeded",
+    );
+    const refresh = events.find(
+      (event) => event.event === "auth_refresh_started",
+    );
+    expect(selected?.actionId).toEqual(expect.any(String));
+    expect(failed).toMatchObject({ actionId: selected?.actionId, status: 401 });
+    expect(succeeded).toMatchObject({
+      actionId: selected?.actionId,
+      refreshId: refresh?.refreshId,
+      status: 200,
+    });
+    expect(succeeded?.requestId).not.toBe(failed?.requestId);
+    expect(
+      events.some((event) => event.event === "auth_redirect_started"),
+    ).toBe(false);
+    expect(JSON.stringify(events)).not.toContain("PRIVATE_EXPENSE_MARKER");
+    await page.screenshot({
+      path: testInfo.outputPath(`auth-banner-${colorScheme}.png`),
+    });
+    await testInfo.attach("browser-events", {
+      body: JSON.stringify(events, null, 2),
+      contentType: "application/json",
+    });
+  });
+}
+
+test("distinguishes a timeout after a background banner and reload from a final server rejection", async ({
+  page,
+  backend,
+}, testInfo) => {
+  test.setTimeout(45_000);
+  await page.clock.install();
+  expect((await page.request.get(backend.url + PATHS.login)).ok()).toBe(true);
+  const events: DiagnosticEvent[] = [];
+  let delayProfile = false;
+  await page.route("https://telegram.org/**", (route) => route.abort());
+  await page.route("**/api/v1/**", async (route) => {
+    collectEvents(route, events);
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === PATHS.me && delayProfile) {
+      pendingProfiles.add(route);
+      return;
+    }
+    const response = await route.fetch({
+      url: backend.url + pathname + search,
+    });
+    await route.fulfill({ response });
+  });
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+  delayProfile = true;
+  await resumeWithStaleProfile(page);
+  await expect(
+    page.getByText("Обновляем данные авторизации…", { exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => events.some((event) => event.event === "auth_status_visible"))
+    .toBe(true);
+  await page.reload();
+  await expect
+    .poll(
+      () =>
+        new Set(
+          events
+            .filter((event) => event.event === "page_loaded")
+            .map((event) => event.pageId),
+        ).size,
+    )
+    .toBeGreaterThanOrEqual(2);
+  await page.clock.fastForward(12_001);
+  await expect(page).toHaveURL("/login", { timeout: 20_000 });
+  await expect
+    .poll(() =>
+      events.some(
+        (event) =>
+          event.event === "auth_redirect_started" && event.reason === "timeout",
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      events.some(
+        (event) =>
+          event.event === "auth_me_failed" && event.reason === "cancelled",
+      ),
+    )
+    .toBe(true);
+  const pages = events.filter((event) => event.event === "page_loaded");
+  expect(new Set(pages.map((event) => event.tabId)).size).toBe(1);
+  expect(
+    new Set(pages.map((event) => event.pageId)).size,
+  ).toBeGreaterThanOrEqual(2);
+  const timeoutIndex = events.findIndex(
+    (event) => event.event === "auth_check_timeout",
+  );
+  const cancelledIndex = events.findIndex(
+    (event, index) =>
+      index > timeoutIndex &&
+      event.event === "auth_me_failed" &&
+      event.reason === "cancelled",
+  );
+  expect(timeoutIndex).toBeGreaterThanOrEqual(0);
+  expect(cancelledIndex).toBeGreaterThan(timeoutIndex);
+  const timeoutTail = events.slice();
+
+  delayProfile = false;
+  await page.context().clearCookies();
+  events.length = 0;
+  await page.goto("/settings");
+  await expect(page).toHaveURL("/login");
+  await expect
+    .poll(() =>
+      events.some(
+        (event) =>
+          event.event === "auth_redirect_started" &&
+          event.reason === "unauthorized",
+      ),
+    )
+    .toBe(true);
+  expect(events.some((event) => event.event === "auth_check_timeout")).toBe(
+    false,
+  );
+  await testInfo.attach("timeout-episode", {
+    body: JSON.stringify(timeoutTail, null, 2),
+    contentType: "application/json",
+  });
+  await testInfo.attach("unauthorized-episode", {
+    body: JSON.stringify(events, null, 2),
+    contentType: "application/json",
+  });
+});

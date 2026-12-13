@@ -23,7 +23,7 @@ import type {
 
 import { SuccessResponseDTO, UserInfoDTO } from "../model";
 import type {
-  AuthClientEventDTO,
+  AuthClientEventRequestDTO,
   InternalServerErrorDTO,
   LoginRequestDTO,
   NotFoundErrorDTO,
@@ -99,7 +99,7 @@ export const getAuthClientEventUrl = () => {
 };
 
 export const authClientEvent = async (
-  authClientEventDTO: AuthClientEventDTO,
+  authClientEventRequestDTO: AuthClientEventRequestDTO,
   options?: Parameters<typeof schemaFetcher>[1],
 ): Promise<SuccessResponseDTO> => {
   return schemaFetcher<SuccessResponseDTO>(getAuthClientEventUrl(), {
@@ -109,7 +109,7 @@ export const authClientEvent = async (
       { "Content-Type": "application/json" },
       options?.headers,
     ),
-    body: JSON.stringify(authClientEventDTO),
+    body: JSON.stringify(authClientEventRequestDTO),
     schema: SuccessResponseDTO,
   });
 };
@@ -162,14 +162,16 @@ export const getAuthClientEventMutationOptions = <
 export type AuthClientEventMutationResult = NonNullable<
   Awaited<ReturnType<typeof authClientEvent>>
 >;
-export type AuthClientEventMutationBody = AuthClientEventDTO;
+export type AuthClientEventMutationBody = AuthClientEventRequestDTO;
 export type AuthClientEventMutationError =
   | ValidationErrorDTO
   | PayloadTooLargeErrorDTO
   | UnsupportedMediaTypeErrorDTO
   | TooManyRequestsErrorDTO
   | InternalServerErrorDTO;
-export type AuthClientEventMutationVariables = { data: AuthClientEventDTO };
+export type AuthClientEventMutationVariables = {
+  data: AuthClientEventRequestDTO;
+};
 
 export const useAuthClientEvent = <
   TError =

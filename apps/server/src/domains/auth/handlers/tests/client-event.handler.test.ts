@@ -1,15 +1,27 @@
 import assert from 'node:assert/strict';
 
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 
-import { clientEventHandler } from './clientEvent.handler.js';
+import {
+  type AuthClientEventHandlerRequest,
+  clientEventHandler} from '../client-event.handler.js';
+
+vi.mock(import('../../auth-diagnostic-writer.js'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getAuthDiagnosticWriter: () => ({
+    append: async () => {},
+    close: async () => {}
+  })
+}));
+
+const EVENT = 'auth_callback' as const;
 
 describe('clientEventHandler', () => {
   it('logs a sanitized client auth event and acknowledges it', async () => {
     const entries: unknown[] = [];
-    const request = {
+    const request: AuthClientEventHandlerRequest = {
       body: {
-        event: 'auth_callback',
+        event: EVENT,
         buildVersion: 'build-123',
         attemptId: 'attempt-123',
         displayMode: 'standalone',
@@ -23,11 +35,12 @@ describe('clientEventHandler', () => {
       log: {
         info(entry: unknown) {
           entries.push(entry);
-        }
+        },
+        warn: vi.fn<(entry: object) => void>()
       }
     };
 
-    const result = await clientEventHandler(request as never);
+    const result = await clientEventHandler(request);
 
     assert.deepEqual(result, { success: true });
     assert.deepEqual(entries, [

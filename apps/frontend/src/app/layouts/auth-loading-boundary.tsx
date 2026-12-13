@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
+import { reportAuthDiagnostic } from "@/common/api/diagnostics/auth-diagnostic-journal.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
 import { useMe } from "@/modules/user";
 
@@ -31,8 +32,19 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   const [authTimedOut, setAuthTimedOut] = useState(false);
 
   useEffect(() => {
+    if (data && isFetching && !isError) {
+      reportAuthDiagnostic("auth_status_visible");
+      return () => reportAuthDiagnostic("auth_status_hidden");
+    }
+    return undefined;
+  }, [data, isError, isFetching]);
+
+  useEffect(() => {
     if ((isUnauthorized || authTimedOut) && !redirectStartedRef.current) {
       redirectStartedRef.current = true;
+      reportAuthDiagnostic("auth_redirect_started", {
+        reason: isUnauthorized ? "unauthorized" : "timeout",
+      });
       void navigate({ to: "/login", replace: true });
     }
   }, [authTimedOut, isUnauthorized, navigate]);
@@ -40,6 +52,9 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   useEffect(() => {
     if (!isLoading || authTimedOut) return;
     const timeoutId = window.setTimeout(() => {
+      reportAuthDiagnostic("auth_check_timeout", {
+        reason: "timeout",
+      });
       setAuthTimedOut(true);
       void queryClient.cancelQueries({
         queryKey: getAuthMeQueryKey(),

@@ -6,22 +6,132 @@
  */
 import * as zod from "zod";
 
-export const AuthClientEventBody = zod.object({
-  event: zod.enum([
-    "page_loaded",
-    "widget_script_loaded",
-    "widget_script_failed",
-    "auth_callback",
-    "login_started",
-    "login_succeeded",
-    "login_failed",
-    "session_confirmed",
-  ]),
-  buildVersion: zod.string(),
-  attemptId: zod.string().optional(),
-  displayMode: zod.string(),
-  online: zod.boolean(),
-});
+export const authClientEventBodyOneBuildVersionMax = 64;
+
+export const authClientEventBodyOneAttemptIdMax = 64;
+
+export const authClientEventBodyOneDisplayModeMax = 16;
+
+export const authClientEventBodyTwoEventsItemSequenceMin = 0;
+export const authClientEventBodyTwoEventsItemSequenceMax = 2147483647;
+
+export const authClientEventBodyTwoEventsItemBuildVersionMax = 64;
+
+export const authClientEventBodyTwoEventsItemDisplayModeMax = 16;
+
+export const authClientEventBodyTwoEventsItemStatusMin = 100;
+export const authClientEventBodyTwoEventsItemStatusMax = 599;
+
+export const authClientEventBodyTwoEventsItemDurationMsMin = 0;
+export const authClientEventBodyTwoEventsItemDurationMsMax = 120000;
+
+export const authClientEventBodyTwoEventsItemDroppedCountMin = 1;
+export const authClientEventBodyTwoEventsItemDroppedCountMax = 200;
+
+export const authClientEventBodyTwoEventsMin = 1;
+export const authClientEventBodyTwoEventsMax = 20;
+
+export const AuthClientEventBody = zod.union([
+  zod.object({
+    event: zod.enum([
+      "page_loaded",
+      "widget_script_loaded",
+      "widget_script_failed",
+      "auth_callback",
+      "login_started",
+      "login_succeeded",
+      "login_failed",
+      "session_confirmed",
+    ]),
+    buildVersion: zod.string().max(authClientEventBodyOneBuildVersionMax),
+    attemptId: zod.string().max(authClientEventBodyOneAttemptIdMax).optional(),
+    displayMode: zod.string().max(authClientEventBodyOneDisplayModeMax),
+    online: zod.boolean(),
+  }),
+  zod.object({
+    events: zod
+      .array(
+        zod.object({
+          eventId: zod.uuid(),
+          tabId: zod.uuid(),
+          pageId: zod.uuid(),
+          sequence: zod
+            .int()
+            .min(authClientEventBodyTwoEventsItemSequenceMin)
+            .max(authClientEventBodyTwoEventsItemSequenceMax),
+          occurredAt: zod.iso.datetime({ offset: true }),
+          event: zod.enum([
+            "diagnostic_events_dropped",
+            "page_loaded",
+            "app_resumed",
+            "auth_status_visible",
+            "auth_status_hidden",
+            "auth_check_timeout",
+            "auth_me_started",
+            "auth_me_succeeded",
+            "auth_me_failed",
+            "auth_refresh_started",
+            "auth_refresh_succeeded",
+            "auth_refresh_failed",
+            "auth_redirect_started",
+            "auth_logout_started",
+            "auth_logout_succeeded",
+            "auth_logout_failed",
+            "transaction_category_selected",
+            "transaction_form_opened",
+            "transaction_request_blocked",
+            "transaction_request_started",
+            "transaction_request_succeeded",
+            "transaction_request_failed",
+          ]),
+          buildVersion: zod
+            .string()
+            .max(authClientEventBodyTwoEventsItemBuildVersionMax),
+          displayMode: zod
+            .string()
+            .max(authClientEventBodyTwoEventsItemDisplayModeMax),
+          online: zod.boolean(),
+          visibility: zod.enum(["visible", "hidden"]),
+          actionId: zod.uuid().optional(),
+          requestId: zod.uuid().optional(),
+          refreshId: zod.uuid().optional(),
+          status: zod
+            .int()
+            .min(authClientEventBodyTwoEventsItemStatusMin)
+            .max(authClientEventBodyTwoEventsItemStatusMax)
+            .optional(),
+          durationMs: zod
+            .int()
+            .min(authClientEventBodyTwoEventsItemDurationMsMin)
+            .max(authClientEventBodyTwoEventsItemDurationMsMax)
+            .optional(),
+          reason: zod
+            .enum([
+              "user_action",
+              "unauthorized",
+              "timeout",
+              "submitting",
+              "invalid_input",
+              "missing_account",
+              "network",
+              "cancelled",
+              "expired",
+              "invalid",
+              "missing_cookie",
+              "unclassified",
+            ])
+            .optional(),
+          droppedCount: zod
+            .int()
+            .min(authClientEventBodyTwoEventsItemDroppedCountMin)
+            .max(authClientEventBodyTwoEventsItemDroppedCountMax)
+            .optional(),
+        }),
+      )
+      .min(authClientEventBodyTwoEventsMin)
+      .max(authClientEventBodyTwoEventsMax),
+  }),
+]);
 
 export type AuthClientEventBody = zod.input<typeof AuthClientEventBody>;
 export type AuthClientEventBodyOutput = zod.output<typeof AuthClientEventBody>;

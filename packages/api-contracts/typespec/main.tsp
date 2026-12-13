@@ -168,7 +168,7 @@ interface Transactions {
 interface Auth {
   @route("/client-event")
   @post op clientEvent(
-    @body body: AuthClientEvent
+    @body body: AuthClientEventRequest
   ): SuccessResponse | ValidationErrorResponse | PayloadTooLargeErrorResponse | UnsupportedMediaTypeErrorResponse | InternalServerErrorResponse | TooManyRequestsResponse;
 
   @route("/login")

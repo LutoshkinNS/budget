@@ -670,6 +670,56 @@ certbot renew --dry-run
 | API smoke test          | `curl -sS -D - https://budget-best.ru/api/v1/auth/me`  |
 | Cloudflare header check | `curl -sS -D - -o /dev/null https://budget-best.ru/`   |
 
+## Auth Session Diagnostics
+
+The server stores the allowlisted client and server events as JSONL under
+`/app/data/auth-diagnostics` inside the container. The existing Compose bind
+mount persists them on the VPS at `/opt/budget/apps/server/data/auth-diagnostics`.
+Files are named by UTC date; retention is seven UTC days and each daily file is
+limited to 10 MiB. Read the host files through SSH; there is no browser endpoint
+for reading the journal.
+
+Convert the incident's local time to UTC before selecting a daily file. Replace
+the example date and interval with the reported time and timezone:
+
+```bash
+from_utc=$(date -u -d '2026-12-12 14:00:00 +0300' +'%Y-%m-%dT%H:%M:%S.000Z')
+to_utc=$(date -u -d '2026-12-12 14:10:00 +0300' +'%Y-%m-%dT%H:%M:%S.000Z')
+jq -s -c --arg from "$from_utc" --arg to "$to_utc" '
+  map(select((.occurredAt // .receivedAt // "") >= $from and
+            (.occurredAt // .receivedAt // "") <= $to))
+  | to_entries
+  | unique_by(if .value.eventId then "event:" + .value.eventId
+              else "legacy:" + (.key | tostring) end)
+  | map(.value)
+  | sort_by(.occurredAt // .receivedAt // "")
+  | .[]
+  | {source, receivedAt, occurredAt, event, method, status, reason,
+     tabId, pageId, sequence, actionId, requestId, clientRequestId, refreshId,
+     durationMs, online, visibility, displayMode}
+' /opt/budget/apps/server/data/auth-diagnostics/*.jsonl
+```
+
+An event delayed while the client was offline can be written to a later UTC-day
+file than its `occurredAt`; the command checks all retained files. Use
+`receivedAt` to locate when it reached the server, and `occurredAt` to place it
+in the original client timeline.
+
+If the interval contains several episodes, ask for a more precise time and
+whether the app was open in a browser tab or installed as a PWA. Narrow a single
+episode by its `tabId` and `pageId`; follow an action with `actionId`, then match
+the client request's `requestId` to the server's `clientRequestId`. Server auth
+requests also have a server-generated `requestId`; use it to join the method's
+start, JWT rejection, and completion records. Match `refreshId` to follow a
+shared refresh across retries.
+
+An initial `me` request can end in a local timeout and cancellation without a
+server completion. A server `auth_jwt_rejected` event followed by a 401
+completion identifies a JWT refusal. The first 401 before a successful refresh
+is not by itself proof that the session ended; inspect the refresh and retry.
+If a trace is incomplete, report that the available data is insufficient and
+do not infer the missing server outcome.
+
 ## Open Items
 
 - Decide what to do with `www.budget-best.ru`: remove DNS record, or add `www` to nginx/Certbot and optionally redirect it to apex.

@@ -36,6 +36,7 @@ git-info.json
 /apps/server/prisma/*.db
 /apps/server/prisma/*.db.*
 /apps/server/prisma/*.db-journal
+/apps/server/data/auth-diagnostics/
 /packages/api-contracts/generated/**
 
 .tanstak

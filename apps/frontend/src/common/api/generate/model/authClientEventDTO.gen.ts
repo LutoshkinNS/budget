@@ -6,6 +6,12 @@
  */
 import * as zod from "zod";
 
+export const authClientEventDTOBuildVersionMax = 64;
+
+export const authClientEventDTOAttemptIdMax = 64;
+
+export const authClientEventDTODisplayModeMax = 16;
+
 export const AuthClientEventDTO = zod.object({
   event: zod.enum([
     "page_loaded",
@@ -17,9 +23,9 @@ export const AuthClientEventDTO = zod.object({
     "login_failed",
     "session_confirmed",
   ]),
-  buildVersion: zod.string(),
-  attemptId: zod.string().optional(),
-  displayMode: zod.string(),
+  buildVersion: zod.string().max(authClientEventDTOBuildVersionMax),
+  attemptId: zod.string().max(authClientEventDTOAttemptIdMax).optional(),
+  displayMode: zod.string().max(authClientEventDTODisplayModeMax),
   online: zod.boolean(),
 });
 
