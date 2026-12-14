@@ -1,7 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { API_ERROR_FEEDBACK, API_ERROR_KIND, type ApiError } from "../api-error.ts";
-import { type ApiTransport, createApiTransport } from "../api-transport.ts";
+import {
+  type ApiTransport,
+  type ApiTransportObserver,
+  createApiTransport,
+} from "../api-transport.ts";
 import { createAppQueryClient } from "../app-query.ts";
 
 export type ApiRuntime = {
@@ -14,15 +18,17 @@ export type ApiRuntimeDependencies = {
   fetch: typeof globalThis.fetch;
   notifyError: (feedback: { title: string; message: string }) => void;
   captureMutationFeedback?: (client: QueryClient) => () => boolean;
+  observer?: ApiTransportObserver;
 };
 
 export function createApiRuntime({
   fetch,
   notifyError,
   captureMutationFeedback,
+  observer,
 }: ApiRuntimeDependencies): ApiRuntime {
   let isDisposed = false;
-  const transport = createApiTransport(fetch);
+  const transport = createApiTransport(fetch, observer);
   const captureFeedbackAdmission = (client: QueryClient) => {
     const canNotify = captureMutationFeedback?.(client);
     return () => !isDisposed && (canNotify?.() ?? true);

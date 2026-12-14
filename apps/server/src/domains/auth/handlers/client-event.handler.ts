@@ -10,6 +10,7 @@ import {
   getAuthDiagnosticWriter,
   warnAuthDiagnosticWriteFailure
 } from '../auth-diagnostic-writer.js';
+import { isAuthDiagnosticsEnabled } from '../auth-diagnostics-settings.js';
 
 type AuthClientEventBody = FromSchema<typeof AuthClientEventRequest>;
 
@@ -54,18 +55,37 @@ function safeDiagnosticRecord(event: FromSchema<typeof AuthDiagnosticEvent>) {
     ...(event.status !== undefined ? { status: event.status } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
     ...(event.reason ? { reason: event.reason } : {}),
-    ...(event.droppedCount !== undefined ? { droppedCount: event.droppedCount } : {})
+    ...(event.droppedCount !== undefined
+      ? { droppedCount: event.droppedCount }
+      : {})
   };
 }
 
 export async function clientEventHandler(
   request: AuthClientEventHandlerRequest
 ) {
-  try {
+  return createClientEventHandler()(request);
+}
+
+export function createClientEventHandler(enabled = isAuthDiagnosticsEnabled()) {
+  return async function handleClientEvent(
+    request: AuthClientEventHandlerRequest
+  ) {
     if ('events' in request.body) {
-      const records = request.body.events.map(safeDiagnosticRecord);
-      await getAuthDiagnosticWriter().append(records);
-      request.log.info({ event: 'auth_diagnostic_batch_written', count: records.length });
+      if (!enabled)
+        return { success: true } satisfies FromSchema<typeof SuccessResponse>;
+
+      try {
+        const records = request.body.events.map(safeDiagnosticRecord);
+        await getAuthDiagnosticWriter().append(records);
+        request.log.info({
+          event: 'auth_diagnostic_batch_written',
+          count: records.length
+        });
+      } catch (error) {
+        warnAuthDiagnosticWriteFailure(request.log);
+        throw error;
+      }
     } else {
       const event = request.body;
       request.log.info({
@@ -79,16 +99,14 @@ export async function clientEventHandler(
         origin: request.headers.origin,
         referer: request.headers.referer
       });
-      try {
-        await getAuthDiagnosticWriter().append([safeLegacyRecord(event)]);
-      } catch {
-        warnAuthDiagnosticWriteFailure(request.log);
-      }
+      if (enabled)
+        try {
+          await getAuthDiagnosticWriter().append([safeLegacyRecord(event)]);
+        } catch {
+          warnAuthDiagnosticWriteFailure(request.log);
+        }
     }
-  } catch (error) {
-    warnAuthDiagnosticWriteFailure(request.log);
-    throw error;
-  }
 
-  return { success: true } satisfies FromSchema<typeof SuccessResponse>;
+    return { success: true } satisfies FromSchema<typeof SuccessResponse>;
+  };
 }

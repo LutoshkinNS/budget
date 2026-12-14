@@ -672,6 +672,33 @@ certbot renew --dry-run
 
 ## Auth Session Diagnostics
 
+Diagnostics collection for the server and frontend is controlled by one runtime setting, `AUTH_DIAGNOSTICS_ENABLED`. It defaults to enabled; only the exact value `false` disables collection. Switching does not require rebuilding images, but both containers must be recreated and the browser/PWA page reloaded.
+
+To disable diagnostics, edit `/opt/budget/.env`:
+
+```text
+AUTH_DIAGNOSTICS_ENABLED=false
+```
+
+Then check the Compose configuration and recreate both services without building:
+
+```bash
+cd /opt/budget
+docker compose --env-file .env config | grep AUTH_DIAGNOSTICS_ENABLED
+docker compose --env-file .env up -d --no-build --force-recreate server frontend
+docker inspect budget_server --format '{{range .Config.Env}}{{println .}}{{end}}' | grep AUTH_DIAGNOSTICS_ENABLED
+```
+
+After a full page reload, use DevTools to confirm `window.__BUDGET_RUNTIME_CONFIG__.authDiagnosticsEnabled` is `false`, and that no `auth/client-event` requests with an `events` batch or diagnostic headers are sent. The server still accepts legacy single `client-event` requests from old tabs and writes them to the normal application log, but not to JSONL. Existing files and the browser queue are not removed automatically; the disabled client does not read or send the queue.
+
+To re-enable collection, set `AUTH_DIAGNOSTICS_ENABLED=true` in `.env`, run the same command to recreate both services, and reload the page. If the setting is absent, it defaults to `true`.
+
+### Полное удаление после расследования
+
+Disable collection as described above before removal. On the client, remove `apps/frontend/src/common/api/diagnostics/auth-diagnostic-observer.ts`, `auth-diagnostics-bootstrap.ts`, `auth-diagnostics-config.ts`, and `auth-diagnostic-journal.ts`, the observer seam in `common/api/api-transport.ts` and `common/api/runtime/api-runtime.ts`, and its wiring in `app/query-provider.tsx`. Remove journal calls from `app/main.tsx`, `app/layouts/auth-loading-boundary.tsx`, `modules/auth/ui/logout.tsx`, and `modules/transactions/ui/create-transaction/create-transaction.tsx`, along with the request context in `modules/transactions/model/mutations/use-create-transaction.ts`. Remove `window.__BUDGET_RUNTIME_CONFIG__` from `apps/frontend/index.html` and `common/api/diagnostics/auth-diagnostics-config.ts`, its injection in `apps/frontend/docker-entrypoint.sh`, the local Vite transform and environment lookup in `apps/frontend/vite.config.ts`, and the entrypoint invocation from `apps/frontend/Dockerfile`. On the server, remove `apps/server/src/domains/auth/auth-diagnostics-plugin.ts`, `auth-diagnostics-settings.ts`, batch handling from `handlers/client-event.handler.ts`, and `auth-diagnostic-writer.ts`; remove the setting from both services in `docker-compose.yml`. Keep the original single-event `POST /auth/client-event` and its normal application logging.
+
+Remove the batch request shape through TypeSpec: update `packages/api-contracts/typespec/`, run the generators in the order described in the [development guide](docs/development.md#typespec-and-api-generation), and update server routes and the generated frontend client. Remove `apps/server/data/auth-diagnostics` manually only when the operator no longer needs the stored files; disabling the flag does not delete them. After removal, verify that transport works without an observer and normal auth, refresh, and transaction flows do not depend on diagnostic fields.
+
 The server stores the allowlisted client and server events as JSONL under
 `/app/data/auth-diagnostics` inside the container. The existing Compose bind
 mount persists them on the VPS at `/opt/budget/apps/server/data/auth-diagnostics`.

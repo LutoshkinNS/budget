@@ -17,7 +17,7 @@ afterEach(async () => {
   }
 });
 
-async function createApp(writeFailure = false) {
+async function createApp(writeFailure = false, enabled = true) {
   const directory = await mkdtemp(join(tmpdir(), 'budget-auth-diagnostics-'));
   directories.push(directory);
   const environment = {
@@ -27,9 +27,12 @@ async function createApp(writeFailure = false) {
     FRONTEND_URL: 'http://localhost:3001',
     NODE_ENV: 'test',
     TELEGRAM_BOT_TOKEN: 'diagnostics-test-token',
+    AUTH_DIAGNOSTICS_ENABLED: String(enabled),
     AUTH_DIAGNOSTICS_DIRECTORY: writeFailure
       ? join(directory, 'file')
-      : directory
+      : enabled
+        ? directory
+        : join(directory, 'disabled-journal')
   };
   if (writeFailure)
     await writeFile(environment.AUTH_DIAGNOSTICS_DIRECTORY, 'blocked');
@@ -71,6 +74,91 @@ async function journalText(directory: string) {
 }
 
 describe('auth diagnostic HTTP boundary', () => {
+  it.each(['missing', 'expired', 'invalid'] as const)(
+    'keeps the same %s JWT response with diagnostics enabled and disabled',
+    async (reason) => {
+      const responses: Array<{ status: number; body: unknown }> = [];
+      for (const enabled of [true, false]) {
+        const { app } = await createApp(false, enabled);
+        try {
+          const token =
+            reason === 'expired'
+              ? (await app.inject('/test-expired-token')).body
+              : 'SECRET_JWT_MARKER';
+          const response = await app.inject({
+            method: 'GET',
+            url: '/api/v1/auth/me',
+            ...(reason === 'missing'
+              ? {}
+              : { headers: { cookie: `accessToken=${token}` } })
+          });
+          expect(response.statusCode).toBe(401);
+          responses.push({
+            status: response.statusCode,
+            body: response.json()
+          });
+        } finally {
+          await app.close();
+        }
+      }
+      expect(responses[0]).toEqual(responses[1]);
+    }
+  );
+
+  it('discards an old tab batch while disabled without creating a journal and preserves auth failures', async () => {
+    const { app, directory } = await createApp(false, false);
+    try {
+      const batch = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/client-event',
+        payload: { events: [event()] }
+      });
+      expect(batch.statusCode).toBe(200);
+      expect(batch.json()).toEqual({ success: true });
+      const legacy = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/client-event',
+        payload: {
+          event: 'auth_callback',
+          buildVersion: 'test',
+          displayMode: 'browser',
+          online: true
+        }
+      });
+      expect(legacy.statusCode).toBe(200);
+      expect(legacy.json()).toEqual({ success: true });
+      for (const [method, url] of [
+        ['GET', '/api/v1/auth/me'],
+        ['POST', '/api/v1/auth/refresh'],
+        ['POST', '/api/v1/auth/logout']
+      ] as const) {
+        const response = await app.inject({ method, url });
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toMatchObject({ statusCode: 401 });
+      }
+    } finally {
+      await app.close();
+    }
+    expect(await readdir(directory)).not.toContain('disabled-journal');
+    expect(await journalText(directory)).toBe('');
+  });
+
+  it('does not access even an unwritable journal while disabled', async () => {
+    const { app, directory } = await createApp(true, false);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/client-event',
+        payload: { events: [event()] }
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ success: true });
+    } finally {
+      await app.close();
+    }
+    expect(await readFile(join(directory, 'file'), 'utf8')).toBe('blocked');
+    expect(await journalText(directory)).toBe('');
+  });
   it('recognizes replayed event IDs without duplicating a user action', async () => {
     const { app, directory } = await createApp();
     try {

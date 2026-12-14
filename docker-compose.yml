@@ -7,13 +7,14 @@ services:
     container_name: budget_server
     restart: always
     ports:
-      - '3000:3000'
+      - "3000:3000"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-file:/app/data/budget.db}
       JWT_SECRET: ${JWT_SECRET}
       FRONTEND_URL: ${FRONTEND_URL}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      AUTH_DIAGNOSTICS_ENABLED: ${AUTH_DIAGNOSTICS_ENABLED:-true}
     volumes:
       - ./apps/server/data:/app/data
     networks:
@@ -26,11 +27,13 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL}
         VITE_TELEGRAM_BOT_NAME: ${VITE_TELEGRAM_BOT_NAME}
+    environment:
+      AUTH_DIAGNOSTICS_ENABLED: ${AUTH_DIAGNOSTICS_ENABLED:-true}
     image: ${FRONTEND_IMAGE:-ghcr.io/lutoshkinns/budget-frontend:latest}
     container_name: budget_frontend
     restart: always
     ports:
-      - '3001:8080'
+      - "3001:8080"
     depends_on:
       - server
     networks:

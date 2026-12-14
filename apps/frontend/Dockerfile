@@ -35,7 +35,10 @@ RUN OPENAPI_PATH=/repo/openapi.json pnpm run build:prod
 FROM nginxinc/nginx-unprivileged:alpine AS runner
 COPY apps/frontend/nginx.conf /etc/nginx/nginx.conf
 COPY --chown=nginx:nginx --from=builder /repo/apps/frontend/dist /usr/share/nginx/html
+COPY --from=builder /repo/apps/frontend/dist/index.html /etc/nginx/index.html.template
+COPY --chmod=755 apps/frontend/docker-entrypoint.sh /usr/local/bin/budget-frontend-entrypoint
+RUN chmod u+w /usr/share/nginx/html/index.html
 USER nginx
 EXPOSE 8080
-ENTRYPOINT ["nginx", "-c", "/etc/nginx/nginx.conf"]
+ENTRYPOINT ["/usr/local/bin/budget-frontend-entrypoint"]
 CMD ["-g", "daemon off;"]

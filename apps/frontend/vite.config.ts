@@ -5,12 +5,26 @@ import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import svgr from "vite-plugin-svgr";
 
+import { DISABLED_AUTH_DIAGNOSTICS_ENVIRONMENT_VALUE } from "./src/common/api/diagnostics/auth-diagnostics-config.ts";
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const apiBaseUrl = command === "build" ? (env.VITE_API_URL ?? "") : "";
+  const authDiagnosticsEnabled =
+    (process.env.AUTH_DIAGNOSTICS_ENABLED ?? env.AUTH_DIAGNOSTICS_ENABLED) !==
+    DISABLED_AUTH_DIAGNOSTICS_ENVIRONMENT_VALUE;
 
   return {
     plugins: [
+      {
+        name: "auth-diagnostics-runtime-config",
+        transformIndexHtml(html) {
+          return html.replace(
+            "authDiagnosticsEnabled: true",
+            `authDiagnosticsEnabled: ${authDiagnosticsEnabled}`,
+          );
+        },
+      },
       svgr(),
       tanstackRouter({
         target: "react",
@@ -44,7 +58,7 @@ export default defineConfig(({ command, mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+          globPatterns: ["**/*.{js,css,ico,png,svg,woff2}"],
           navigateFallback: null,
         },
         devOptions: {

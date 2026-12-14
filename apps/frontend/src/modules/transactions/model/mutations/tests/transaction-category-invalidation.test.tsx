@@ -36,23 +36,7 @@ vi.mock(
       >();
     return {
       ...actual,
-      useTransactionsCreate: (options: {
-        mutation: {
-          onMutate?: () => MutationContext;
-          onSuccess?: (
-            data: unknown,
-            variables: unknown,
-            context: MutationContext,
-          ) => unknown;
-        };
-      }) => ({
-        mutateAsync: async (variables: unknown) => {
-          const context = await options.mutation.onMutate?.();
-          const result = await mocks.create();
-          await options.mutation.onSuccess?.(result, variables, context);
-          return result;
-        },
-      }),
+      transactionsCreate: () => mocks.create(),
       useTransactionsUpdate: (options: {
         mutation: {
           onMutate?: () => MutationContext;

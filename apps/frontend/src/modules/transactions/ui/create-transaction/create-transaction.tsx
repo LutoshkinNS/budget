@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { isApiError } from "@/common/api/api-error.ts";
 import {
-  createDiagnosticId,
   reportAuthDiagnostic,
 } from "@/common/api/diagnostics/auth-diagnostic-journal.ts";
+import {
+  reportTransactionCategorySelected,
+  reportTransactionRequestBlocked,
+} from "@/common/api/diagnostics/auth-diagnostic-observer.ts";
 import { AccountAvatar } from "@/common/ui/account-avatar/AccountAvatar";
 import { Input } from "@/common/ui/input/Input";
 import { NumericKeyboard } from "@/common/ui/numeric-keyboard/ui/numeric-keyboard.tsx";
@@ -43,13 +46,9 @@ export function CreateTransaction() {
   }, []);
 
   const handleSubmit = async (selectedCategoryId: number) => {
-    const actionId = createDiagnosticId();
-    reportAuthDiagnostic("transaction_category_selected", { actionId });
+    const requestContext = reportTransactionCategorySelected();
     if (submitLockRef.current) {
-      reportAuthDiagnostic("transaction_request_blocked", {
-        actionId,
-        reason: "submitting",
-      });
+      reportTransactionRequestBlocked(requestContext, "submitting");
       return;
     }
 
@@ -65,7 +64,7 @@ export function CreateTransaction() {
           type,
           ...(!!description && { description }),
         },
-        actionId,
+        requestContext,
       );
       setAmount("0");
       setDescription("");

@@ -7,6 +7,8 @@ import {
   type AuthDiagnosticVisibilityDTOOutput,
 } from "@/common/api/generate/model";
 
+import { isAuthDiagnosticsEnabled } from "./auth-diagnostics-config.ts";
+
 const STORAGE_KEYS = {
   tabId: "budget-auth-diagnostics-tab-id",
   events: "budget-auth-diagnostics-events",
@@ -128,6 +130,7 @@ function getVisibility(): AuthDiagnosticVisibilityDTOOutput {
 }
 
 export function createDiagnosticId(): string {
+  if (!isAuthDiagnosticsEnabled()) return "";
   return createUuid();
 }
 
@@ -175,17 +178,19 @@ function isUuid(value: string | null): value is string {
 }
 
 export function getAuthDiagnosticContext(): JournalContext | null {
+  if (!isAuthDiagnosticsEnabled()) return null;
   return getContext();
 }
 
 export function isAuthDiagnosticJournalInitialized(): boolean {
-  return initialized;
+  return isAuthDiagnosticsEnabled() && initialized;
 }
 
 export function reportAuthDiagnostic(
   event: AuthDiagnosticEventName,
   fields: AuthDiagnosticFields = {},
 ) {
+  if (!isAuthDiagnosticsEnabled()) return;
   const session = getContext();
   if (!session) return;
 
@@ -245,6 +250,7 @@ function getUtf8ByteLength(value: string): number {
 }
 
 export function flushAuthDiagnostics(): Promise<void> {
+  if (!isAuthDiagnosticsEnabled()) return Promise.resolve();
   if (flushing) return flushing;
   flushing = flushQueue().finally(() => {
     flushing = null;
@@ -253,7 +259,12 @@ export function flushAuthDiagnostics(): Promise<void> {
 }
 
 export function initializeAuthDiagnosticJournal(): void {
-  if (initialized || typeof window === "undefined") return;
+  if (
+    !isAuthDiagnosticsEnabled() ||
+    initialized ||
+    typeof window === "undefined"
+  )
+    return;
   initialized = true;
   window.addEventListener("online", () => void flushAuthDiagnostics());
   window.addEventListener("focus", () => reportAuthDiagnostic("app_resumed"));
@@ -264,6 +275,7 @@ export function initializeAuthDiagnosticJournal(): void {
 }
 
 async function flushQueue(): Promise<void> {
+  if (!isAuthDiagnosticsEnabled()) return;
   const queue = readQueue();
   if (!queue.length) return;
 
@@ -313,6 +325,7 @@ async function flushQueue(): Promise<void> {
 }
 
 function scheduleRetry(delayMs = 5_000) {
+  if (!isAuthDiagnosticsEnabled()) return;
   if (retryTimer !== null) return;
   retryTimer = window.setTimeout(() => {
     retryTimer = null;

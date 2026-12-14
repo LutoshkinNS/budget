@@ -5,9 +5,22 @@ import { deferred } from "../../tests/deferred.ts";
 
 const ME = "/api/v1/auth/me";
 const REFRESH = "/api/v1/auth/refresh";
+const LOGIN_REQUESTS = [
+  { url: "/api/v1/auth/login", method: "POST" },
+  { url: "/api/v1/auth/dev-login", method: "GET" },
+] as const;
+const DIAGNOSTIC_REQUEST_HEADER = "X-Budget-Diagnostic-Request-Id";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const telemetry = vi.fn<typeof fetch>();
+let removeListeners = () => {};
 beforeEach(async () => {
+  const listeners = vi.spyOn(window, "addEventListener");
+  removeListeners = () => {
+    for (const [type, listener] of listeners.mock.calls)
+      window.removeEventListener(type, listener);
+  };
   vi.resetModules();
   window.sessionStorage.clear();
   telemetry.mockReset();
@@ -22,7 +35,9 @@ beforeEach(async () => {
   telemetry.mockClear();
 });
 afterEach(() => {
+  removeListeners();
   vi.clearAllTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -33,12 +48,47 @@ function deliveredEvents() {
 }
 
 describe("request diagnostic correlation", () => {
+  it.each(LOGIN_REQUESTS)(
+    "adds a correlation header to $url without requiring a client start event",
+    async ({ url, method }) => {
+      const { createApiTransport } = await import("../../api-transport.ts");
+      const { createAuthDiagnostics } = await import(
+        "../auth-diagnostics-bootstrap.ts"
+      );
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json({ success: true }));
+
+      await expect(
+        createApiTransport(fetchImpl, createAuthDiagnostics()).requestValidated(
+          url,
+          { method },
+          z.object({ success: z.boolean() }),
+        ),
+      ).resolves.toEqual({ success: true });
+
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(fetchImpl.mock.calls[0]?.[0]).toBe(url);
+      expect(
+        new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get(
+          DIAGNOSTIC_REQUEST_HEADER,
+        ),
+      ).toMatch(UUID_PATTERN);
+    },
+  );
+
   it("keeps the expense action across a 401, refresh and successful retry without leaking input", async () => {
     const { createApiTransport } = await import("../../api-transport.ts");
+    const { createAuthDiagnostics } = await import(
+      "../auth-diagnostics-bootstrap.ts"
+    );
+    const { reportTransactionCategorySelected } = await import(
+      "../auth-diagnostic-observer.ts"
+    );
     const { flushAuthDiagnostics } = await import(
       "../auth-diagnostic-journal.ts"
     );
-    const actionId = crypto.randomUUID();
+    const requestContext = reportTransactionCategorySelected();
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -46,11 +96,14 @@ describe("request diagnostic correlation", () => {
       )
       .mockResolvedValueOnce(Response.json({ success: true }))
       .mockResolvedValueOnce(Response.json({ success: true }));
-    await createApiTransport(fetchImpl).requestValidated(
+    await createApiTransport(
+      fetchImpl,
+      createAuthDiagnostics(),
+    ).requestValidated(
       "/api/v1/accounts/1/transactions",
       {
         method: "POST",
-        diagnosticActionId: actionId,
+        ...(requestContext ? { requestContext } : {}),
         body: JSON.stringify({
           amount: 912345,
           description: "PRIVATE_EXPENSE_MARKER",
@@ -67,6 +120,11 @@ describe("request diagnostic correlation", () => {
       ).toHaveLength(1),
     );
     const events = deliveredEvents();
+    const selected = events.find(
+      (event) => event.event === "transaction_category_selected",
+    );
+    expect(selected?.actionId).toBeTypeOf("string");
+    const actionId = selected?.actionId;
     const failed = events.find(
       (event) => event.event === "transaction_request_failed",
     );
@@ -110,12 +168,15 @@ describe("request diagnostic correlation", () => {
     [new DOMException("PRIVATE_ABORT_MESSAGE", "AbortError"), "cancelled"],
   ])("records a rejected profile HTTP call as %s", async (error, reason) => {
     const { createApiTransport } = await import("../../api-transport.ts");
+    const { createAuthDiagnostics } = await import(
+      "../auth-diagnostics-bootstrap.ts"
+    );
     const { flushAuthDiagnostics } = await import(
       "../auth-diagnostic-journal.ts"
     );
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(error);
     await expect(
-      createApiTransport(fetchImpl).requestValidated(
+      createApiTransport(fetchImpl, createAuthDiagnostics()).requestValidated(
         ME,
         {},
         z.object({ success: z.boolean() }),
@@ -138,6 +199,9 @@ describe("request diagnostic correlation", () => {
   });
   it("links simultaneous unauthorized reads to one refresh and their own HTTP attempts", async () => {
     const { createApiTransport } = await import("../../api-transport.ts");
+    const { createAuthDiagnostics } = await import(
+      "../auth-diagnostics-bootstrap.ts"
+    );
     const { flushAuthDiagnostics } = await import(
       "../auth-diagnostic-journal.ts"
     );
@@ -152,7 +216,7 @@ describe("request diagnostic correlation", () => {
           : Response.json({ success: true }),
       );
     });
-    const transport = createApiTransport(fetchImpl);
+    const transport = createApiTransport(fetchImpl, createAuthDiagnostics());
     const first = transport.requestValidated(
       ME,
       {},

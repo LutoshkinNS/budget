@@ -44,24 +44,10 @@ vi.mock(
       >();
     return {
       ...actual,
-      useTransactionsCreate: (options: {
-        mutation: {
-          onMutate?: () => MutationContext;
-          onSuccess?: (
-            data: { id: 1 },
-            variables: unknown,
-            context: MutationContext,
-          ) => Promise<unknown> | unknown;
-        };
-      }) => ({
-        mutateAsync: async (variables: unknown) => {
-          const context = await options.mutation.onMutate?.();
-          await new Promise<void>((resolve) => pendingMutations.push(resolve));
-          const result = await mocks.create();
-          await options.mutation.onSuccess?.(result, variables, context);
-          return result;
-        },
-      }),
+      transactionsCreate: async () => {
+        await new Promise<void>((resolve) => pendingMutations.push(resolve));
+        return mocks.create();
+      },
       useTransactionsUpdate: (options: {
         mutation: {
           onMutate?: () => MutationContext;

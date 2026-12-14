@@ -1,16 +1,6 @@
 import type { z } from "zod";
 
-import {
-  type AuthDiagnosticEventName,
-  type AuthDiagnosticReason,
-  createDiagnosticId,
-  isAuthDiagnosticJournalInitialized,
-  reportAuthDiagnostic,
-} from "./diagnostics/auth-diagnostic-journal.ts";
-import {
-  authDiagnosticEventDTODurationMsMax,
-  SuccessResponseDTO,
-} from "./generate/model";
+import { SuccessResponseDTO } from "./generate/model";
 import {
   API_ERROR_FEEDBACK,
   API_ERROR_KIND,
@@ -27,20 +17,39 @@ const HTTP_STATUS = {
   noContent: 204,
   resetContent: 205,
 } as const;
-const API_PATH = {
-  authPrefix: "/api/v1/auth/",
-  authClientEvent: "/api/v1/auth/client-event",
-  authMe: "/api/v1/auth/me",
-  authRefresh: "/api/v1/auth/refresh",
-  authLogout: "/api/v1/auth/logout",
-} as const;
-const DIAGNOSTIC_HEADERS = {
-  requestId: "X-Budget-Diagnostic-Request-Id",
-  refreshId: "X-Budget-Diagnostic-Refresh-Id",
-} as const;
+const API_PATH = { authRefresh: "/api/v1/auth/refresh" } as const;
+
+export type ApiRequestContext = object;
+
+export type ApiRequestObservation = {
+  url: string;
+  method: string;
+  requestContext?: ApiRequestContext;
+  refreshContext?: object;
+};
+
+export type ApiRequestOutcome = {
+  status: number;
+  durationMs: number;
+  reason?: "cancelled" | "network";
+};
+
+export type ApiTransportObserver = {
+  onRequestStarted?(request: ApiRequestObservation): HeadersInit | undefined;
+  onRequestCompleted?(
+    request: ApiRequestObservation,
+    outcome: ApiRequestOutcome,
+  ): void;
+  onRefreshStarted?(refreshContext: object): void;
+  onRequestJoinedRefresh?(
+    request: ApiRequestObservation,
+    refreshContext: object,
+  ): void;
+};
+
 export type ApiRequestOptions = RequestInit & {
   refreshUnauthorized?: boolean;
-  diagnosticActionId?: string;
+  requestContext?: ApiRequestContext;
 };
 
 export type ApiTransport = {
@@ -52,102 +61,73 @@ export type ApiTransport = {
   requestVoid(url: string, options: ApiRequestOptions): Promise<void>;
 };
 
+type RefreshOperation = {
+  context: object;
+  promise: Promise<void>;
+};
+
 type TrackedResponse = {
   response: Response;
-  requestId: string;
-  refreshId?: string;
+  request: ApiRequestObservation;
   durationMs: number;
 };
 
 export function createApiTransport(
   fetchImpl: typeof globalThis.fetch,
+  observer?: ApiTransportObserver,
 ): ApiTransport {
-  let refreshPromise: Promise<string> | null = null;
-  let activeRefreshId: string | null = null;
+  let refreshOperation: RefreshOperation | null = null;
 
   async function fetchResponse(
     url: string,
-    options: RequestInit & {
-      diagnosticActionId?: string;
-      diagnosticRefreshId?: string;
-      deferUnauthorizedOutcome?: boolean;
-    },
+    options: RequestInit & { requestContext?: ApiRequestContext },
+    deferUnauthorizedOutcome = false,
+    refreshContext?: object,
   ): Promise<TrackedResponse> {
-    const {
-      deferUnauthorizedOutcome = false,
-      diagnosticActionId,
-      diagnosticRefreshId,
-      ...fetchOptions
-    } = options;
-    const requestId = createDiagnosticId();
+    const { requestContext, ...fetchOptions } = options;
+    const request: ApiRequestObservation = {
+      url,
+      method: fetchOptions.method ?? "GET",
+      ...(requestContext ? { requestContext } : {}),
+      ...(refreshContext ? { refreshContext } : {}),
+    };
     const startedAt = Date.now();
-    const requestRefreshId = diagnosticRefreshId;
-    const requestEvent = getRequestStartedEvent(url, options.method);
-    if (requestEvent) {
-      reportAuthDiagnostic(requestEvent, {
-        requestId,
-        ...(requestRefreshId ? { refreshId: requestRefreshId } : {}),
-        ...(diagnosticActionId ? { actionId: diagnosticActionId } : {}),
-      });
-    }
-    let requestHeaders: Headers | undefined;
-    if (
-      isAuthDiagnosticJournalInitialized() &&
-      isDiagnosticTarget(url, fetchOptions.method)
-    ) {
-      requestHeaders = new Headers(fetchOptions.headers);
-      requestHeaders.set(DIAGNOSTIC_HEADERS.requestId, requestId);
-      if (requestRefreshId) {
-        requestHeaders.set(DIAGNOSTIC_HEADERS.refreshId, requestRefreshId);
-      }
-    }
+    const additionalHeaders = safelyObserve(() =>
+      observer?.onRequestStarted?.(request),
+    );
+
     try {
+      const requestHeaders = mergeHeaders(
+        fetchOptions.headers,
+        additionalHeaders,
+      );
       const response = await fetchImpl(`${BASE_URL}${url}`, {
         ...fetchOptions,
         ...(requestHeaders ? { headers: requestHeaders } : {}),
         credentials: "include",
       });
-      const completedAt = Date.now();
+      const durationMs = Date.now() - startedAt;
       if (
-        !(
-          deferUnauthorizedOutcome &&
-          response.status === HTTP_STATUS.unauthorized
-        )
+        !(deferUnauthorizedOutcome && response.status === HTTP_STATUS.unauthorized)
       ) {
-        reportRequest(
-          url,
-          response.status,
-          completedAt - startedAt,
-          {
-            ...fetchOptions,
-            ...(diagnosticActionId ? { diagnosticActionId } : {}),
-          },
-          requestId,
-          requestRefreshId,
+        safelyObserve(() =>
+          observer?.onRequestCompleted?.(request, {
+            status: response.status,
+            durationMs,
+          }),
         );
       }
-      return {
-        response,
-        requestId,
-        ...(requestRefreshId ? { refreshId: requestRefreshId } : {}),
-        durationMs: completedAt - startedAt,
-      };
+      return { response, request, durationMs };
     } catch (error) {
-      reportRequest(
-        url,
-        0,
-        Date.now() - startedAt,
-        {
-          ...fetchOptions,
-          ...(diagnosticActionId ? { diagnosticActionId } : {}),
-        },
-        requestId,
-        requestRefreshId,
-        isCancellationError(error) ? "cancelled" : "network",
+      const cancelled = isCancellationError(error);
+      safelyObserve(() =>
+        observer?.onRequestCompleted?.(request, {
+          status: 0,
+          durationMs: Date.now() - startedAt,
+          reason: cancelled ? "cancelled" : "network",
+        }),
       );
-      if (isCancellationError(error)) {
-        throw error;
-      }
+      if (cancelled) throw error;
 
       throw new ApiError({
         kind: API_ERROR_KIND.network,
@@ -157,30 +137,41 @@ export function createApiTransport(
     }
   }
 
-  async function refreshAccessToken(attemptId: string): Promise<string> {
+  async function refreshAccessToken(refreshContext: object): Promise<void> {
     const { response } = await fetchResponse(API_PATH.authRefresh, {
       method: "POST",
-      diagnosticRefreshId: attemptId,
-    });
+    }, false, refreshContext);
     if (!response.ok) throw await createHttpError(response);
 
     const body = await parseSuccessJson(response);
     const validation = SuccessResponseDTO.safeParse(body);
     if (!validation.success || !validation.data.success)
       throw invalidResponseError(response.status);
-    return attemptId;
   }
 
-  async function ensureRefresh(): Promise<string> {
-    if (!refreshPromise) {
-      const attemptId = createDiagnosticId();
-      activeRefreshId = attemptId;
-      refreshPromise = refreshAccessToken(attemptId).finally(() => {
-        refreshPromise = null;
-        activeRefreshId = null;
-      });
-    }
-    return await refreshPromise;
+  function ensureRefresh(): RefreshOperation {
+    if (refreshOperation) return refreshOperation;
+
+    let resolveRefresh: () => void = () => undefined;
+    let rejectRefresh: (reason: unknown) => void = () => undefined;
+    const promise = new Promise<void>((resolve, reject) => {
+      resolveRefresh = resolve;
+      rejectRefresh = reject;
+    });
+    const operation: RefreshOperation = { context: {}, promise };
+    refreshOperation = operation;
+    safelyObserve(() => observer?.onRefreshStarted?.(operation.context));
+    void refreshAccessToken(operation.context).then(
+      () => {
+        resolveRefresh();
+        if (refreshOperation === operation) refreshOperation = null;
+      },
+      (error: unknown) => {
+        rejectRefresh(error);
+        if (refreshOperation === operation) refreshOperation = null;
+      },
+    );
+    return operation;
   }
 
   async function fetchWithRefresh(
@@ -190,15 +181,18 @@ export function createApiTransport(
     const {
       method = "GET",
       refreshUnauthorized = true,
-      diagnosticActionId,
+      requestContext,
       ...requestOptions
     } = options;
-    const initialRequest = await fetchResponse(url, {
-      ...requestOptions,
-      method,
-      ...(diagnosticActionId ? { diagnosticActionId } : {}),
-      deferUnauthorizedOutcome: refreshUnauthorized,
-    });
+    const initialRequest = await fetchResponse(
+      url,
+      {
+        ...requestOptions,
+        method,
+        ...(requestContext ? { requestContext } : {}),
+      },
+      refreshUnauthorized && url !== API_PATH.authRefresh,
+    );
     const response = initialRequest.response;
 
     if (
@@ -209,22 +203,19 @@ export function createApiTransport(
       return response;
     }
 
-    const refreshPromiseForRequest = ensureRefresh();
-    const waiterRefreshId = activeRefreshId;
-    reportRequest(
-      url,
-      response.status,
-      initialRequest.durationMs,
-      {
-        method,
-        ...(diagnosticActionId ? { diagnosticActionId } : {}),
-      },
-      initialRequest.requestId,
-      waiterRefreshId,
+    const operation = ensureRefresh();
+    safelyObserve(() =>
+      observer?.onRequestJoinedRefresh?.(initialRequest.request, operation.context),
     );
-    let completedRefreshId: string;
+    safelyObserve(() =>
+      observer?.onRequestCompleted?.(initialRequest.request, {
+        status: response.status,
+        durationMs: initialRequest.durationMs,
+      }),
+    );
+
     try {
-      completedRefreshId = await refreshPromiseForRequest;
+      await operation.promise;
     } catch (error) {
       if (requestOptions.signal?.aborted) {
         throw getAbortReason(requestOptions.signal);
@@ -239,9 +230,11 @@ export function createApiTransport(
       await fetchResponse(url, {
         ...requestOptions,
         method,
-        ...(diagnosticActionId ? { diagnosticActionId } : {}),
-        diagnosticRefreshId: completedRefreshId,
-      })
+        ...(requestContext ? { requestContext } : {}),
+      },
+      false,
+      operation.context,
+    )
     ).response;
   }
 
@@ -304,106 +297,35 @@ export function createApiTransport(
   return { requestValidated, requestVoid };
 }
 
+function safelyObserve<T>(callback: () => T | undefined): T | undefined {
+  try {
+    return callback();
+  } catch {
+    // Наблюдение не участвует в результате HTTP-запроса.
+    return undefined;
+  }
+}
+
+function mergeHeaders(
+  existing: HeadersInit | undefined,
+  additional: HeadersInit | undefined,
+): Headers | undefined {
+  if (!additional) return undefined;
+  const headers = new Headers(existing);
+  try {
+    new Headers(additional).forEach((value, name) => {
+      if (!headers.has(name)) headers.set(name, value);
+    });
+  } catch {
+    return new Headers(existing);
+  }
+  return headers;
+}
+
 function isVoidSuccessStatus(status: number): boolean {
   return (
     status === HTTP_STATUS.noContent || status === HTTP_STATUS.resetContent
   );
-}
-
-function reportRequest(
-  url: string,
-  status: number,
-  durationMs: number,
-  options: RequestInit & { diagnosticActionId?: string },
-  requestId: string,
-  requestRefreshId?: string | null,
-  reason?: AuthDiagnosticReason,
-) {
-  const eventPrefix =
-    url === API_PATH.authMe
-      ? "auth_me"
-      : url === API_PATH.authRefresh
-        ? "auth_refresh"
-        : url === API_PATH.authLogout && options.method === "POST"
-          ? "auth_logout"
-          : url.includes("/transactions") && options.method === "POST"
-            ? "transaction_request"
-            : null;
-  if (!eventPrefix) return;
-
-  const succeeded = !reason && status >= 200 && status < 400;
-  if (eventPrefix === "auth_refresh") {
-    reportAuthDiagnostic(
-      succeeded ? "auth_refresh_succeeded" : "auth_refresh_failed",
-      {
-        requestId,
-        ...(requestRefreshId ? { refreshId: requestRefreshId } : {}),
-        ...getResponseFields(status, durationMs),
-        ...(reason ? { reason } : {}),
-      },
-    );
-    return;
-  }
-  if (eventPrefix === "auth_logout") {
-    const event: AuthDiagnosticEventName = succeeded
-      ? "auth_logout_succeeded"
-      : "auth_logout_failed";
-    reportAuthDiagnostic(event, {
-      requestId,
-      ...getResponseFields(status, durationMs),
-      ...(reason ? { reason } : {}),
-    });
-    return;
-  }
-  const event: AuthDiagnosticEventName =
-    eventPrefix === "auth_me"
-      ? succeeded
-        ? "auth_me_succeeded"
-        : "auth_me_failed"
-      : succeeded
-        ? "transaction_request_succeeded"
-        : "transaction_request_failed";
-  reportAuthDiagnostic(event, {
-    requestId,
-    ...(requestRefreshId ? { refreshId: requestRefreshId } : {}),
-    ...(options.diagnosticActionId
-      ? { actionId: options.diagnosticActionId }
-      : {}),
-    ...getResponseFields(status, durationMs),
-    ...(reason ? { reason } : {}),
-  });
-}
-
-function getResponseFields(
-  status: number,
-  durationMs: number,
-): { status?: number; durationMs: number } {
-  return {
-    ...(status > 0 ? { status } : {}),
-    durationMs: Math.min(durationMs, authDiagnosticEventDTODurationMsMax),
-  };
-}
-
-function getRequestStartedEvent(
-  url: string,
-  method?: string,
-): AuthDiagnosticEventName | null {
-  if (url === API_PATH.authMe) return "auth_me_started";
-  if (url === API_PATH.authRefresh) return "auth_refresh_started";
-  if (url === API_PATH.authLogout && method === "POST") {
-    return "auth_logout_started";
-  }
-  if (url.includes("/transactions") && method === "POST") {
-    return "transaction_request_started";
-  }
-  return null;
-}
-
-function isDiagnosticTarget(url: string, method?: string): boolean {
-  if (url.startsWith(API_PATH.authPrefix) && url !== API_PATH.authClientEvent) {
-    return true;
-  }
-  return url.includes("/transactions") && method === "POST";
 }
 
 function getAbortReason(signal: AbortSignal): unknown {
