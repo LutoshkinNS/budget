@@ -197,6 +197,66 @@ describe("request diagnostic correlation", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(deliveredEvents())).not.toContain("PRIVATE_");
   });
+  it("links a profile to a refresh first started by an unobserved GET", async () => {
+    const eventName = {
+      refresh: "auth_refresh_started",
+      failed: "auth_me_failed",
+      succeeded: "auth_me_succeeded",
+    } as const;
+    const { createApiTransport } = await import("../../api-transport.ts");
+    const { createAuthDiagnostics } = await import(
+      "../auth-diagnostics-bootstrap.ts"
+    );
+    const { flushAuthDiagnostics } = await import(
+      "../auth-diagnostic-journal.ts"
+    );
+    const ordinary = "/api/v1/accounts/42/categories";
+    const refresh = deferred<Response>();
+    const attempts = new Map<string, number>();
+    const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+      if (url === REFRESH) return refresh.promise;
+      const path = String(url);
+      const count = (attempts.get(path) ?? 0) + 1;
+      attempts.set(path, count);
+      return count === 1
+        ? Response.json({}, { status: 401 })
+        : Response.json({ success: true });
+    });
+    const transport = createApiTransport(fetchImpl, createAuthDiagnostics());
+    const schema = z.object({ success: z.boolean() });
+    const first = transport.requestValidated(ordinary, {}, schema);
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+    const profile = transport.requestValidated(ME, {}, schema);
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(3));
+    refresh.resolve(Response.json({ success: true }));
+    await expect(Promise.all([first, profile])).resolves.toEqual([
+      { success: true },
+      { success: true },
+    ]);
+    await flushAuthDiagnostics();
+    await vi.waitFor(() =>
+      expect(deliveredEvents()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ event: eventName.succeeded }),
+        ]),
+      ),
+    );
+    const events = deliveredEvents();
+    const refreshEvent = events.find(
+      (event) => event.event === eventName.refresh,
+    );
+    expect(refreshEvent?.refreshId).toMatch(UUID_PATTERN);
+    for (const event of [eventName.failed, eventName.succeeded]) {
+      expect(events.filter((entry) => entry.event === event)).toEqual([
+        expect.objectContaining({ refreshId: refreshEvent.refreshId }),
+      ]);
+    }
+    expect(
+      fetchImpl.mock.calls.filter(([url]) => url === REFRESH),
+    ).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
   it("links simultaneous unauthorized reads to one refresh and their own HTTP attempts", async () => {
     const { createApiTransport } = await import("../../api-transport.ts");
     const { createAuthDiagnostics } = await import(

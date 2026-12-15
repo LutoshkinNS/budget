@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { API_ERROR_KIND, ApiError } from "../api-error";
 import { createApiTransport } from "../api-transport";
 import { SuccessResponseDTO } from "../generate/model";
 
@@ -18,6 +19,8 @@ const CALLBACK = {
 const FAILURE = new Error("Diagnostic observer unavailable");
 const UNAUTHORIZED = 401;
 const SUCCESS = 200;
+const INVALID_CALLER_HEADER = "bad name";
+const VALID_OBSERVER_HEADER = "X-Observer";
 const EXPLICIT_REFRESH_CASES = [
   { status: SUCCESS },
   { status: UNAUTHORIZED },
@@ -38,14 +41,32 @@ function throwingObserver() {
 }
 
 describe("optional transport observation", () => {
+  it("keeps invalid caller headers a network ApiError when observer headers are valid", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const transport = createApiTransport(fetchImpl, {
+      onRequestStarted: () => ({ [VALID_OBSERVER_HEADER]: "valid" }),
+    });
+    const request = transport.requestVoid(PATH.resource, {
+      headers: { [INVALID_CALLER_HEADER]: "value" },
+    });
+    await expect(request).rejects.toBeInstanceOf(ApiError);
+    await expect(request).rejects.toMatchObject({
+      kind: API_ERROR_KIND.network,
+      statusCode: 0,
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it.each(EXPLICIT_REFRESH_CASES)(
     "completes observation once for an explicit refresh with %j",
     async ({ status, ...options }) => {
       const onRequestStarted = vi.fn();
       const onRequestCompleted = vi.fn();
-      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
-        Response.json({ success: true }, { status }),
-      );
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json({ success: true }, { status }));
       const transport = createApiTransport(fetchImpl, {
         onRequestStarted,
         onRequestCompleted,
@@ -57,7 +78,9 @@ describe("optional transport observation", () => {
       );
 
       if (status === UNAUTHORIZED) {
-        await expect(request).rejects.toMatchObject({ statusCode: UNAUTHORIZED });
+        await expect(request).rejects.toMatchObject({
+          statusCode: UNAUTHORIZED,
+        });
       } else {
         await expect(request).resolves.toEqual({ success: true });
       }
