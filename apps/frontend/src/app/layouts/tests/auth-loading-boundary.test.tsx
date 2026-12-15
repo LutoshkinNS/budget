@@ -57,10 +57,11 @@ const APP_PENDING_SELECTOR = "[data-app-pending]";
 const me = { userId: 1, accounts: [] };
 const fetchMock = vi.fn<typeof fetch>();
 let client: QueryClient;
+const getSessionToken = () => getSessionContext(client).getSnapshot().token;
 
 function renderPrivate() {
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client} getSessionToken={getSessionToken}>
       <PrivateLayout />
     </QueryClientProvider>,
   );
@@ -164,6 +165,7 @@ describe("private auth boundary", () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/login", replace: true }),
     );
+    expect(navigate).toHaveBeenCalledOnce();
     expect(screen.queryByRole("textbox", { name: "Черновик" })).toBeNull();
     expect(document.querySelector(APP_PENDING_SELECTOR)).not.toBeNull();
   });
@@ -198,28 +200,94 @@ describe("private auth boundary", () => {
     }
   });
 
-  it("retires an expired initial attempt and ignores a transport response after navigation", async () => {
+  it("keeps a slow initial check alive and admits its late success", async () => {
     vi.useFakeTimers();
     const read = deferred<Response>();
     fetchMock.mockReturnValueOnce(read.promise);
     renderPrivate();
+    const session = getSessionContext(client);
+    const snapshot = session.getSnapshot();
     try {
       expect(fetchMock).toHaveBeenCalledOnce();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(12_000);
+        await vi.advanceTimersByTimeAsync(12_001);
       });
 
-      expect(navigate).toHaveBeenCalledWith({ to: "/login", replace: true });
-      expect(document.querySelector(APP_PENDING_SELECTOR)).not.toBeNull();
-      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
+      expect(screen.getByRole("button", { name: /повторить/i })).toHaveProperty(
+        "disabled",
+        false,
+      );
+      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+      expect(session.getSnapshot()).toBe(snapshot);
+      expect(mountPrivate).not.toHaveBeenCalled();
       await act(async () => {
         read.resolve(Response.json(me));
         await vi.advanceTimersByTimeAsync(1);
       });
-      expect(mountPrivate).not.toHaveBeenCalled();
-      expect(client.getQueryData(key)).toBeUndefined();
+      expect(screen.getByRole("textbox", { name: "Черновик" })).not.toBeNull();
+      expect(mountPrivate).toHaveBeenCalledOnce();
+      expect(client.getQueryData(key)).toEqual(me);
     } finally {
       read.resolve(Response.json(me));
+    }
+  });
+
+  it("restarts each slow check once and rejects cancelled attempts' late responses", async () => {
+    vi.useFakeTimers();
+    const oldRead = deferred<Response>();
+    const newRead = deferred<Response>();
+    const lastRead = deferred<Response>();
+    fetchMock
+      .mockReturnValueOnce(oldRead.promise)
+      .mockReturnValueOnce(newRead.promise)
+      .mockReturnValueOnce(lastRead.promise);
+    renderPrivate();
+    try {
+      await act(async () => vi.advanceTimersByTimeAsync(12_001));
+      const oldSignal = fetchMock.mock.calls[0]?.[1]?.signal;
+      const retry = screen.getByRole("button", { name: /повторить/i });
+      await act(async () => {
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+        await vi.advanceTimersByTimeAsync(1);
+      });
+
+      expect(oldSignal?.aborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(mountPrivate).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_001);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /повторить/i }));
+        fireEvent.click(screen.getByRole("button", { name: /повторить/i }));
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+      expect(fetchMock.mock.calls[2]?.[1]?.signal?.aborted).toBe(false);
+      await act(async () => {
+        lastRead.resolve(Response.json(me));
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByRole("textbox", { name: "Черновик" })).not.toBeNull();
+      await act(async () => {
+        oldRead.resolve(errorResponse(401));
+        newRead.resolve(Response.json({ userId: 2, accounts: [] }));
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(client.getQueryData(key)).toEqual(me);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      oldRead.resolve(Response.json(me));
+      newRead.resolve(Response.json(me));
+      lastRead.resolve(Response.json(me));
     }
   });
 
@@ -244,5 +312,37 @@ describe("private auth boundary", () => {
       "value",
       "",
     );
+  });
+
+  it("keeps an initial refresh deadline recoverable without changing session authority", async () => {
+    vi.useFakeTimers();
+    const refresh = deferred<Response>();
+    fetchMock
+      .mockResolvedValueOnce(errorResponse(401))
+      .mockReturnValueOnce(refresh.promise)
+      .mockResolvedValueOnce(Response.json(me));
+    renderPrivate();
+    const session = getSessionContext(client);
+    const snapshot = session.getSnapshot();
+    try {
+      await act(async () => vi.advanceTimersByTimeAsync(30_001));
+      expect(
+        screen.getByRole("heading", { name: "Не удалось проверить вход" }),
+      ).not.toBeNull();
+      expect(screen.getByRole("alert")).not.toBeNull();
+      expect(document.querySelector(APP_PENDING_SELECTOR)).toBeNull();
+      expect(session.getSnapshot()).toBe(snapshot);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(mountPrivate).not.toHaveBeenCalled();
+      expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /повторить/i }));
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByRole("textbox", { name: "Черновик" })).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      refresh.resolve(Response.json({ success: true }));
+    }
   });
 });

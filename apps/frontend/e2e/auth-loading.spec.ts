@@ -1,5 +1,10 @@
 import { expect } from "@playwright/test";
 
+import {
+  AUTH_DIAGNOSTICS_ENVIRONMENT_VARIABLE,
+  DISABLED_AUTH_DIAGNOSTICS_ENVIRONMENT_VALUE,
+} from "../src/common/api/diagnostics/auth-diagnostics-config";
+
 import { test } from "./support/backend-fixture";
 
 test("logs in to Settings and completes a real logout", async ({
@@ -77,4 +82,65 @@ test("logs in to Settings and completes a real logout", async ({
     body: JSON.stringify(events, null, 2),
     contentType: "application/json",
   });
+});
+
+test("recovers a slow profile with diagnostics disabled", async ({
+  page,
+  backend,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await page.clock.install();
+  test.skip(
+    process.env[AUTH_DIAGNOSTICS_ENVIRONMENT_VARIABLE] !==
+      DISABLED_AUTH_DIAGNOSTICS_ENVIRONMENT_VALUE,
+    "Requires frontend and backend started with diagnostics disabled",
+  );
+  expect(
+    (await page.request.get(backend.url + "/api/v1/auth/dev-login")).ok(),
+  ).toBe(true);
+  const profiles: import("@playwright/test").Route[] = [];
+  let delayProfiles = true;
+  let diagnosticPosts = 0;
+  await page.route("https://telegram.org/**", (route) => route.abort());
+  await page.route("**/api/v1/**", async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === "/api/v1/auth/client-event") diagnosticPosts++;
+    if (pathname === "/api/v1/auth/me" && delayProfiles) {
+      profiles.push(route);
+      return;
+    }
+    const response = await route.fetch({
+      url: backend.url + pathname + search,
+    });
+    await route.fulfill({ response });
+  });
+  try {
+    await page.goto("/settings");
+    await expect.poll(() => profiles.length).toBeGreaterThan(0);
+    await page.clock.fastForward(12_001);
+    await expect(
+      page.getByRole("button", { name: "Повторить", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".budget-loader")).toBeHidden();
+    await expect(page).toHaveURL("/settings");
+    const profile = profiles.at(-1);
+    if (!profile) throw new Error("Expected a held profile");
+    delayProfiles = false;
+    const response = await profile.fetch({
+      url: backend.url + "/api/v1/auth/me",
+    });
+    await profile.fulfill({ response });
+    await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+    await page.getByRole("button", { name: "Выйти" }).click();
+    await expect(page).toHaveURL("/login");
+    await page.clock.fastForward(2_000);
+    expect(diagnosticPosts).toBe(0);
+    await page.screenshot({
+      path: testInfo.outputPath("auth-diagnostics-disabled.png"),
+    });
+  } finally {
+    await Promise.all(
+      profiles.map((profile) => profile.abort().catch(() => undefined)),
+    );
+  }
 });

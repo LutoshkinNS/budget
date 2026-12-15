@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { reportAuthDiagnostic } from "@/common/api/diagnostics/auth-diagnostic-journal.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { useMe } from "@/modules/user";
+import { getSessionContext, useMe } from "@/modules/user";
 
 import { AppPending } from "../app-pending.tsx";
 
@@ -19,7 +19,8 @@ type AuthLoadingBoundaryProps = {
 export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   const {
     data,
-    isLoading,
+    isPending,
+    isPaused,
     isFetching,
     isError,
     isUnauthorized,
@@ -28,8 +29,18 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   } = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const session = getSessionContext(queryClient);
   const redirectStartedRef = useRef(false);
+  const retryingRef = useRef(false);
+  const mountedRef = useRef(false);
   const [authTimedOut, setAuthTimedOut] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (data && isFetching && !isError) {
@@ -40,40 +51,47 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   }, [data, isError, isFetching]);
 
   useEffect(() => {
-    if ((isUnauthorized || authTimedOut) && !redirectStartedRef.current) {
+    if (isUnauthorized && !redirectStartedRef.current) {
       redirectStartedRef.current = true;
-      reportAuthDiagnostic("auth_redirect_started", {
-        reason: isUnauthorized ? "unauthorized" : "timeout",
-      });
+      reportAuthDiagnostic("auth_redirect_started", { reason: "unauthorized" });
       void navigate({ to: "/login", replace: true });
     }
-  }, [authTimedOut, isUnauthorized, navigate]);
+  }, [isUnauthorized, navigate]);
 
   useEffect(() => {
-    if (!isLoading || authTimedOut) return;
+    if (!isPending || authTimedOut) return;
     const timeoutId = window.setTimeout(() => {
-      reportAuthDiagnostic("auth_check_timeout", {
-        reason: "timeout",
-      });
+      reportAuthDiagnostic("auth_check_timeout", { reason: "timeout" });
       setAuthTimedOut(true);
-      void queryClient.cancelQueries({
+    }, AUTH_LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [authTimedOut, isPending]);
+
+  async function retryCheck() {
+    if (retryingRef.current) return;
+    retryingRef.current = true;
+    const token = session.getSnapshot().token;
+    try {
+      await queryClient.cancelQueries({
         queryKey: getAuthMeQueryKey(),
         exact: true,
       });
-    }, AUTH_LOAD_TIMEOUT_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [authTimedOut, isLoading, queryClient]);
-
-  if (isUnauthorized || authTimedOut || isLoading) {
-    return <AppPending />;
+      if (!mountedRef.current || !session.isCurrent(token)) return;
+      setAuthTimedOut(false);
+      void refetch({ cancelRefetch: false });
+    } finally {
+      retryingRef.current = false;
+    }
   }
+
+  if (isUnauthorized) return <AppPending />;
   if (data) {
     return (
       <>
         {isError && (
           <p className={styles.refreshStatus} role="status">
             Не удалось обновить данные авторизации.
-            <button type="button" onClick={() => void refetch()}>
+            <button type="button" onClick={() => void retryCheck()}>
               Повторить
             </button>
           </p>
@@ -92,18 +110,31 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
       <section className={styles.error} aria-labelledby="auth-error-title">
         <h1 id="auth-error-title">Не удалось проверить вход</h1>
         <p role="alert">{error?.message ?? "Повторите запрос."}</p>
-        <button type="button" onClick={() => void refetch()}>
+        <button type="button" onClick={() => void retryCheck()}>
           Повторить
         </button>
       </section>
     );
   }
-  return (
-    <section className={styles.error} aria-label="Проверка входа">
-      <p role="status">Проверяем вход…</p>
-      <button type="button" onClick={() => void refetch()}>
-        Повторить
-      </button>
-    </section>
-  );
+  if (isPending && isPaused) {
+    return (
+      <section className={styles.error} aria-label="Проверка входа">
+        <p role="status">Проверка входа ожидает подключения.</p>
+        <button type="button" onClick={() => void retryCheck()}>
+          Повторить
+        </button>
+      </section>
+    );
+  }
+  if (isPending && authTimedOut) {
+    return (
+      <section className={styles.error} aria-label="Проверка входа">
+        <p role="status">Проверка входа занимает больше времени, чем обычно.</p>
+        <button type="button" onClick={() => void retryCheck()}>
+          Повторить
+        </button>
+      </section>
+    );
+  }
+  return <AppPending />;
 }

@@ -20,9 +20,14 @@ declare const __API_BASE_URL__: string;
 export function createApiTransport(
   fetchImpl: typeof globalThis.fetch,
   observer?: ApiTransportObserver,
+  getSessionToken?: () => object,
 ): ApiTransport {
   const httpClient = createHttpClient(fetchImpl, __API_BASE_URL__);
-  const fetchWithRefresh = createAuthRefresh(httpClient, observer);
+  const fetchWithRefresh = createAuthRefresh(
+    httpClient,
+    observer,
+    getSessionToken,
+  );
 
   return {
     async requestValidated(url, options, schema) {

@@ -15,6 +15,8 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     return createApiRuntime({
       fetch: (input, init) => globalThis.fetch(input, init),
       notifyError: addNotification,
+      getSessionToken: (queryClient) =>
+        getSessionContext(queryClient).getSnapshot().token,
       ...(observer ? { observer } : {}),
       captureMutationFeedback: (queryClient) => {
         const session = getSessionContext(queryClient);
