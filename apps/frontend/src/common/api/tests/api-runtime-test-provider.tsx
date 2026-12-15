@@ -7,13 +7,18 @@ import { ApiRuntimeContext } from "../runtime/api-runtime-context.tsx";
 
 type ApiRuntimeQueryClientProviderProps = PropsWithChildren<{
   client: QueryClient;
+  getSessionToken?: () => object;
 }>;
 
 export function ApiRuntimeQueryClientProvider({
   client,
   children,
+  getSessionToken,
 }: ApiRuntimeQueryClientProviderProps) {
-  const runtime = useMemo(() => createTestApiRuntime(client), [client]);
+  const runtime = useMemo(
+    () => createTestApiRuntime(client, getSessionToken),
+    [client, getSessionToken],
+  );
 
   useEffect(() => () => runtime.dispose(), [runtime]);
 
@@ -24,10 +29,15 @@ export function ApiRuntimeQueryClientProvider({
   );
 }
 
-function createTestApiRuntime(queryClient: QueryClient): ApiRuntime {
+function createTestApiRuntime(
+  queryClient: QueryClient,
+  getSessionToken?: () => object,
+): ApiRuntime {
   return {
-    transport: createApiTransport((input, init) =>
-      globalThis.fetch(input, init),
+    transport: createApiTransport(
+      (input, init) => globalThis.fetch(input, init),
+      undefined,
+      getSessionToken,
     ),
     queryClient,
     dispose: () => {

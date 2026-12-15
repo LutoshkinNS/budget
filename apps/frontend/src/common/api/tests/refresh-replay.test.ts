@@ -72,9 +72,17 @@ describe("transport refresh/replay", () => {
     const expected = [url, { ...options, credentials: CREDENTIALS }];
     expect(fetchMock.mock.calls).toEqual([
       expected,
-      [PATH.refresh, { method: METHOD.post, credentials: CREDENTIALS }],
+      [
+        PATH.refresh,
+        {
+          method: METHOD.post,
+          credentials: CREDENTIALS,
+          signal: expect.any(AbortSignal),
+        },
+      ],
       expected,
     ]);
+    expect(fetchMock.mock.calls[1]?.[1]?.signal).not.toBe(controller.signal);
   });
 
   it("does not refresh or replay a malformed400 request", async () => {

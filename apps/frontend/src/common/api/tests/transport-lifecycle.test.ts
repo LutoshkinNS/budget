@@ -57,7 +57,7 @@ describe("transport refresh lifetime", () => {
     },
   );
 
-  it("starts another refresh for a late 401 after the first operation was cleared", async () => {
+  it("reuses the successful refresh for a late 401 from the same session", async () => {
     const lateResponse = deferred<Response>();
     let firstCalls = 0;
     let lateCalls = 0;
@@ -79,7 +79,7 @@ describe("transport refresh lifetime", () => {
     await expect(late).resolves.toEqual({ success: true });
     expect(
       fetchImpl.mock.calls.filter(([url]) => url === PATH.refresh),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(firstCalls).toBe(2);
     expect(lateCalls).toBe(2);
   });
@@ -111,6 +111,57 @@ describe("transport refresh lifetime", () => {
     await expect(both).resolves.toEqual([{ success: true }, undefined]);
     expect(fetchImpl).toHaveBeenCalledTimes(5);
     expect(joined.mock.calls[0]?.[1]).toBe(joined.mock.calls[1]?.[1]);
+  });
+
+  it("joins a newer pending refresh before spending a late request's only replay", async () => {
+    const lateResponse = deferred<Response>();
+    const secondRefresh = deferred<Response>();
+    const secondEntered = deferred<void>();
+    const joined = vi.fn();
+    const counts = new Map<string, number>();
+    const freshPath = `${PATH.resource}?episode=fresh`;
+    let refreshes = 0;
+    const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+      if (url === PATH.refresh) {
+        if (++refreshes === 1) return success();
+        secondEntered.resolve();
+        return secondRefresh.promise;
+      }
+      const path = String(url);
+      const count = (counts.get(path) ?? 0) + 1;
+      counts.set(path, count);
+      if (count > 1) return success();
+      return path === PATH.other ? lateResponse.promise : unauthorized();
+    });
+    const transport = createApiTransport(fetchImpl, {
+      onRequestJoinedRefresh: joined,
+    });
+    const late = transport.requestValidated(PATH.other, {}, SuccessResponseDTO);
+    const first = transport.requestValidated(
+      PATH.resource,
+      {},
+      SuccessResponseDTO,
+    );
+    await expect(first).resolves.toEqual({ success: true });
+    const fresh = transport.requestValidated(freshPath, {}, SuccessResponseDTO);
+    try {
+      await secondEntered.promise;
+      lateResponse.resolve(unauthorized());
+      await vi.waitFor(() => expect(joined).toHaveBeenCalledTimes(3));
+      expect(counts.get(PATH.other)).toBe(1);
+      expect(joined.mock.calls[2]?.[1]).toBe(joined.mock.calls[1]?.[1]);
+      secondRefresh.resolve(success());
+      await expect(Promise.all([late, fresh])).resolves.toEqual([
+        { success: true },
+        { success: true },
+      ]);
+      expect(counts.get(PATH.other)).toBe(2);
+      expect(refreshes).toBe(2);
+    } finally {
+      lateResponse.resolve(unauthorized());
+      secondRefresh.resolve(success());
+      await Promise.allSettled([late, fresh]);
+    }
   });
 
   it("publishes a refresh before a synchronous observer starts another request", async () => {
