@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,17 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 
 import appInit from '#src/app-init.js';
 
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../constants.js';
 import authRoutes from '../routes.js';
+
+const EXPECTED_COOKIE = {
+  apiPath: '/api/v1',
+  authPath: '/api/v1/auth',
+  legacyPath: '/',
+  accessAge: 900,
+  refreshAge: 604800,
+  sameSite: 'Lax'
+} as const;
 
 const require = createRequire(import.meta.url);
 const serverRoot = resolve(
@@ -41,7 +51,11 @@ function readCookie(
     : setCookie === undefined
       ? []
       : [setCookie];
-  const match = entries.find((value) => String(value).startsWith(name + '='));
+  const match = entries.find(
+    (value) =>
+      String(value).startsWith(name + '=') &&
+      !String(value).startsWith(name + '=;')
+  );
   assert.ok(match, `cookie ${name} expected`);
   return String(match).split(';')[0];
 }
@@ -92,6 +106,138 @@ afterAll(async () => {
 });
 
 describe('auth account context', () => {
+  it('scopes fresh access cookies to the API and removes the legacy root cookie', async () => {
+    const response = await app.inject('/api/v1/auth/dev-login');
+    assert.equal(response.statusCode, 200);
+    const cookies = response.cookies.map(
+      ({ name, path, maxAge, httpOnly, sameSite }) => ({
+        name,
+        path,
+        maxAge,
+        httpOnly,
+        sameSite
+      })
+    );
+    assert.ok(
+      cookies.some(
+        (cookie) =>
+          cookie.name === ACCESS_TOKEN_COOKIE &&
+          cookie.path === EXPECTED_COOKIE.apiPath &&
+          cookie.maxAge === EXPECTED_COOKIE.accessAge &&
+          cookie.httpOnly &&
+          cookie.sameSite === EXPECTED_COOKIE.sameSite
+      )
+    );
+    assert.ok(
+      cookies.some(
+        (cookie) =>
+          cookie.name === ACCESS_TOKEN_COOKIE &&
+          cookie.path === EXPECTED_COOKIE.legacyPath &&
+          cookie.maxAge === 0
+      )
+    );
+    assert.ok(
+      cookies.some(
+        (cookie) =>
+          cookie.name === REFRESH_TOKEN_COOKIE &&
+          cookie.path === EXPECTED_COOKIE.authPath &&
+          cookie.maxAge === EXPECTED_COOKIE.refreshAge &&
+          cookie.httpOnly &&
+          cookie.sameSite === EXPECTED_COOKIE.sameSite
+      )
+    );
+  });
+
+  it.each([false, true])(
+    'preserves ordinary login cookie attributes (production=%s) and refresh lifetime',
+    async (production) => {
+      const auth = {
+        id: 1,
+        first_name: 'Cookie test',
+        auth_date: Math.floor(Date.now() / 1000)
+      };
+      const check = Object.entries(auth)
+        .sort(([a], [b]) => a.localeCompare(b, 'en'))
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n');
+      const botToken = process.env.TELEGRAM_BOT_TOKEN ?? '';
+      const hash = createHmac(
+        'sha256',
+        createHash('sha256').update(botToken).digest()
+      )
+        .update(check)
+        .digest('hex');
+      const previousEnvironment = process.env.NODE_ENV;
+      try {
+        process.env.NODE_ENV = production ? 'production' : 'test';
+        const login = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          payload: { ...auth, hash }
+        });
+        assert.equal(login.statusCode, 200);
+        const live = login.cookies
+          .filter(({ value }) => value !== '')
+          .map(({ name, path, maxAge, httpOnly, secure, sameSite }) => ({
+            name,
+            path,
+            maxAge,
+            httpOnly,
+            secure: Boolean(secure),
+            sameSite
+          }));
+        assert.deepEqual(live, [
+          {
+            name: ACCESS_TOKEN_COOKIE,
+            path: EXPECTED_COOKIE.apiPath,
+            maxAge: EXPECTED_COOKIE.accessAge,
+            httpOnly: true,
+            secure: production,
+            sameSite: EXPECTED_COOKIE.sameSite
+          },
+          {
+            name: REFRESH_TOKEN_COOKIE,
+            path: EXPECTED_COOKIE.authPath,
+            maxAge: EXPECTED_COOKIE.refreshAge,
+            httpOnly: true,
+            secure: production,
+            sameSite: EXPECTED_COOKIE.sameSite
+          }
+        ]);
+        const refresh = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/refresh',
+          headers: { cookie: readCookie(login, REFRESH_TOKEN_COOKIE) }
+        });
+        assert.equal(refresh.statusCode, 200);
+        assert.deepEqual(
+          refresh.cookies.map(({ name, path, maxAge, secure }) => ({
+            name,
+            path,
+            maxAge,
+            secure: Boolean(secure)
+          })),
+          [
+            {
+              name: ACCESS_TOKEN_COOKIE,
+              path: EXPECTED_COOKIE.legacyPath,
+              maxAge: 0,
+              secure: false
+            },
+            {
+              name: ACCESS_TOKEN_COOKIE,
+              path: EXPECTED_COOKIE.apiPath,
+              maxAge: EXPECTED_COOKIE.accessAge,
+              secure: production
+            }
+          ]
+        );
+      } finally {
+        process.env.NODE_ENV = previousEnvironment;
+      }
+    }
+  );
+
   it('issues tokens that carry only the user, not the account', async () => {
     const login = await app.inject({
       method: 'GET',

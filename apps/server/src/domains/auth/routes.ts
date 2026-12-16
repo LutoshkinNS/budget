@@ -6,7 +6,7 @@ import UserInfo from '#s/UserInfo.js';
 import type { FastifyApp } from '#src/app-init.js';
 
 import { createClientEventHandler } from './handlers/client-event.handler.js';
-import { devLoginHandler } from './handlers/devLogin.handler.js';
+import { devLoginHandler } from './handlers/dev-login.handler.js';
 import { loginHandler } from './handlers/login.handler.js';
 import { logoutHandler } from './handlers/logout.handler.js';
 import { meHandler } from './handlers/me.handler.js';

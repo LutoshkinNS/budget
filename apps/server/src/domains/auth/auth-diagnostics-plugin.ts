@@ -7,6 +7,7 @@ import {
   getAuthDiagnosticWriter,
   warnAuthDiagnosticWriteFailure
 } from './auth-diagnostic-writer.js';
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from './constants.js';
 
 const AUTH_METHODS = ['login', 'me', 'refresh', 'logout'] as const;
 type AuthMethod = (typeof AUTH_METHODS)[number];
@@ -55,8 +56,8 @@ function registerDiagnosticHooks(app: FastifyApp) {
       return;
     const hasExpectedCookie =
       method === 'refresh'
-        ? Boolean(request.cookies?.refreshToken)
-        : Boolean(request.cookies?.accessToken);
+        ? Boolean(request.cookies?.[REFRESH_TOKEN_COOKIE])
+        : Boolean(request.cookies?.[ACCESS_TOKEN_COOKIE]);
     writeDiagnostic(request, {
       event: 'auth_jwt_rejected',
       method,
