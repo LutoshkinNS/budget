@@ -88,19 +88,21 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   if (data) {
     return (
       <>
-        {isError && (
-          <p className={styles.refreshStatus} role="status">
-            Не удалось обновить данные авторизации.
-            <button type="button" onClick={() => void retryCheck()}>
-              Повторить
-            </button>
-          </p>
-        )}
-        {!isError && isFetching && (
-          <p className={styles.refreshStatus} role="status">
-            Обновляем данные авторизации…
-          </p>
-        )}
+        <div className={styles.refreshSlot}>
+          {isError && (
+            <div className={styles.refreshStatus} role="status">
+              <span>Не удалось обновить данные авторизации.</span>
+              <button type="button" onClick={() => void retryCheck()}>
+                Повторить
+              </button>
+            </div>
+          )}
+          {!isError && isFetching && (
+            <div className={styles.refreshStatus} role="status">
+              Обновляем данные авторизации…
+            </div>
+          )}
+        </div>
         {children}
       </>
     );

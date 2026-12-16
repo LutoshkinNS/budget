@@ -115,11 +115,23 @@ for (const colorScheme of ["light", "dark"] as const) {
       .getByPlaceholder("добавить комментарий")
       .fill("PRIVATE_EXPENSE_MARKER");
     await page.getByRole("button", { name: "7", exact: true }).click();
+    const comment = page.getByPlaceholder("добавить комментарий");
+    await comment.focus();
+    const geometry = async () => ({
+      comment: await comment.boundingBox(),
+      category: await choose.boundingBox(),
+    });
+    const initialGeometry = await geometry();
+    expect(initialGeometry.comment).not.toBeNull();
+    expect(initialGeometry.category).not.toBeNull();
     delayProfile = true;
     await resumeWithStaleProfile(page);
     await expect(
       page.getByText("Обновляем данные авторизации…", { exact: true }),
     ).toBeVisible();
+    expect(await geometry()).toEqual(initialGeometry);
+    await expect(comment).toHaveValue("PRIVATE_EXPENSE_MARKER");
+    await expect(comment).toBeFocused();
     await expect(choose).toBeEnabled();
     const created = page.waitForResponse(
       (response) =>
@@ -168,6 +180,19 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.screenshot({
       path: testInfo.outputPath(`auth-banner-${colorScheme}.png`),
     });
+    const beforeHiddenGeometry = await geometry();
+    const heldProfile = [...pendingProfiles].at(-1);
+    if (!heldProfile) throw new Error("Expected a held background profile");
+    delayProfile = false;
+    const profileResponse = await heldProfile.fetch({
+      url: backend.url + PATHS.me,
+    });
+    await heldProfile.fulfill({ response: profileResponse });
+    pendingProfiles.delete(heldProfile);
+    await expect(
+      page.getByText("Обновляем данные авторизации…", { exact: true }),
+    ).toBeHidden();
+    expect(await geometry()).toEqual(beforeHiddenGeometry);
     await testInfo.attach("browser-events", {
       body: JSON.stringify(events, null, 2),
       contentType: "application/json",
