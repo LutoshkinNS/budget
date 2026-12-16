@@ -3,7 +3,12 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyApp } from '#src/app-init.js';
 
 import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_COOKIE_PATH,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  LEGACY_ACCESS_TOKEN_COOKIE_PATH,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE_PATH,
   REFRESH_TOKEN_MAX_AGE_SECONDS
 } from '../constants.js';
 import { findOrCreateUser } from '../repositories/user.repository.js';
@@ -24,18 +29,19 @@ export async function devLoginHandler(
   });
 
   return reply
-    .setCookie('accessToken', accessToken, {
+    .clearCookie(ACCESS_TOKEN_COOKIE, { path: LEGACY_ACCESS_TOKEN_COOKIE_PATH })
+    .setCookie(ACCESS_TOKEN_COOKIE, accessToken, {
       httpOnly: true,
       secure: false,
       sameSite: 'lax',
-      path: '/',
+      path: ACCESS_TOKEN_COOKIE_PATH,
       maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS
     })
-    .setCookie('refreshToken', refreshToken, {
+    .setCookie(REFRESH_TOKEN_COOKIE, refreshToken, {
       httpOnly: true,
       secure: false,
       sameSite: 'lax',
-      path: '/api/v1/auth',
+      path: REFRESH_TOKEN_COOKIE_PATH,
       maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS
     })
     .send({ success: true });

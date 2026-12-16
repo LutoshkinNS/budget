@@ -7,9 +7,14 @@ import type { FastifyApp } from '#src/app-init.js';
 import { createErrorResponse } from '#src/plugins/error-handler/error-responses.js';
 
 import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_COOKIE_PATH,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   AUTH_DATA_MAX_AGE_SECONDS,
   AUTH_ERROR_MESSAGES,
+  LEGACY_ACCESS_TOKEN_COOKIE_PATH,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE_PATH,
   REFRESH_TOKEN_MAX_AGE_SECONDS
 } from '../constants.js';
 import { upsertUserFromTelegram } from '../repositories/user.repository.js';
@@ -26,7 +31,7 @@ export async function loginHandler(
     {
       event: 'auth_login_request',
       hasCookieHeader: Boolean(req.headers.cookie),
-      hasRefreshTokenCookie: Boolean(req.cookies?.refreshToken),
+      hasRefreshTokenCookie: Boolean(req.cookies?.[REFRESH_TOKEN_COOKIE]),
       userAgent: req.headers['user-agent'],
       origin: req.headers.origin,
       referer: req.headers.referer
@@ -84,34 +89,35 @@ export async function loginHandler(
   req.log.info({
     event: 'auth_login_success',
     secureCookies,
-    accessTokenCookiePath: '/',
-    refreshTokenCookiePath: '/api/v1/auth',
+    accessTokenCookiePath: ACCESS_TOKEN_COOKIE_PATH,
+    refreshTokenCookiePath: REFRESH_TOKEN_COOKIE_PATH,
     accessTokenMaxAgeSeconds: ACCESS_TOKEN_MAX_AGE_SECONDS,
     refreshTokenMaxAgeSeconds: REFRESH_TOKEN_MAX_AGE_SECONDS
   });
 
   const response = reply
-    .setCookie('accessToken', accessToken, {
+    .clearCookie(ACCESS_TOKEN_COOKIE, { path: LEGACY_ACCESS_TOKEN_COOKIE_PATH })
+    .setCookie(ACCESS_TOKEN_COOKIE, accessToken, {
       httpOnly: true,
       secure: secureCookies,
       sameSite: 'lax',
-      path: '/',
+      path: ACCESS_TOKEN_COOKIE_PATH,
       maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS
     })
-    .setCookie('refreshToken', refreshToken, {
+    .setCookie(REFRESH_TOKEN_COOKIE, refreshToken, {
       httpOnly: true,
       secure: secureCookies,
       sameSite: 'lax',
-      path: '/api/v1/auth',
+      path: REFRESH_TOKEN_COOKIE_PATH,
       maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS
     });
 
   req.log.info(
     {
       event: 'auth_login_response',
-      willSetCookieNames: ['accessToken', 'refreshToken'],
-      accessTokenCookiePath: '/',
-      refreshTokenCookiePath: '/api/v1/auth'
+      willSetCookieNames: [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE],
+      accessTokenCookiePath: ACCESS_TOKEN_COOKIE_PATH,
+      refreshTokenCookiePath: REFRESH_TOKEN_COOKIE_PATH
     },
     'auth_request'
   );

@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 
 import type { FastifyApp } from '#src/app-init.js';
 
+import { REFRESH_TOKEN_COOKIE } from '../constants.js';
 import { getUserInfo } from '../repositories/user.repository.js';
 
 export async function meHandler(this: FastifyApp, req: FastifyRequest) {
@@ -9,7 +10,7 @@ export async function meHandler(this: FastifyApp, req: FastifyRequest) {
     {
       event: 'auth_me_request',
       hasCookieHeader: Boolean(req.headers.cookie),
-      hasRefreshTokenCookie: Boolean(req.cookies?.refreshToken),
+      hasRefreshTokenCookie: Boolean(req.cookies?.[REFRESH_TOKEN_COOKIE]),
       userAgent: req.headers['user-agent'],
       origin: req.headers.origin,
       referer: req.headers.referer
