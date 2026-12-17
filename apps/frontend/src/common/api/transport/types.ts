@@ -2,6 +2,11 @@ import type { z } from "zod";
 
 export type ApiRequestContext = object;
 
+export type RefreshLifecycle = {
+  start(session: object): void;
+  finish(session: object, success: boolean): void;
+};
+
 export type ApiRequestObservation = {
   url: string;
   method: string;

@@ -13,6 +13,7 @@ import {
   type ApiRequestObservation,
   type ApiRequestOptions,
   type ApiTransportObserver,
+  type RefreshLifecycle,
 } from "./types.ts";
 
 const HTTP_UNAUTHORIZED = 401;
@@ -36,6 +37,7 @@ export function createAuthRefresh(
   httpClient: ReturnType<typeof createHttpClient>,
   observer?: ApiTransportObserver,
   getSessionToken: () => object = createFixedSession(),
+  lifecycle?: RefreshLifecycle,
 ): (url: string, options: ApiRequestOptions) => Promise<Response> {
   let currentRefresh: RefreshOperation | undefined;
   let lastRefresh: RefreshOperation | undefined;
@@ -138,6 +140,8 @@ export function createAuthRefresh(
     if (currentRefresh?.session === session) return currentRefresh;
 
     const context = {};
+    let success = false;
+    safelyObserve(() => lifecycle?.start(session));
     const operation: RefreshOperation = {
       context,
       session,
@@ -150,9 +154,11 @@ export function createAuthRefresh(
           assertCurrentSession(session, getSessionToken);
           refreshVersion += 1;
           lastRefresh = operation;
+          success = true;
         })
         .finally(() => {
           if (currentRefresh === operation) currentRefresh = undefined;
+          safelyObserve(() => lifecycle?.finish(session, success));
         }),
     };
     currentRefresh = operation;

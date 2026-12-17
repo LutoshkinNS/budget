@@ -1,0 +1,56 @@
+.indicator,
+.button {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  right: max(4px, env(safe-area-inset-right));
+  z-index: 20;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+}
+
+.indicator {
+  pointer-events: none;
+}
+
+.button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.waiting,
+.success,
+.failed {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--app-border-strong-color);
+  border-radius: 50%;
+}
+
+.waiting {
+  background: var(--app-warning-color);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.success {
+  background: var(--app-success-color);
+}
+
+.failed {
+  background: var(--app-muted-text-color);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
+}

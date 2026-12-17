@@ -51,6 +51,7 @@ body {
     --app-overlay-color: rgb(0 0 0 / 46%);
     --app-shadow-color: rgb(0 0 0 / 15%);
     --app-success-color: #4caf50;
+    --app-warning-color: #b77900;
     --app-success-text-color: #ffffff;
     --app-error-color: #f44336;
     --app-error-text-color: #ffffff;
@@ -91,6 +92,7 @@ body {
     --app-overlay-color: rgb(0 0 0 / 64%);
     --app-shadow-color: rgb(0 0 0 / 35%);
     --app-success-color: #6fd36f;
+    --app-warning-color: #eab308;
     --app-success-text-color: #1a1a1f;
     --app-error-color: #ff6b6b;
     --app-error-text-color: #1a1a1f;

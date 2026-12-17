@@ -3,6 +3,7 @@ export type NotificationProps = {
   title: string;
   message?: string;
   type?: "success" | "error";
+  action?: { label: string; onClick: () => void };
 };
 
 export type NotificationInput = Omit<NotificationProps, "id"> & {

@@ -131,6 +131,40 @@ test("recovers a slow profile with diagnostics disabled", async ({
     });
     await profile.fulfill({ response });
     await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+    profiles.length = 0;
+    delayProfiles = true;
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect.poll(() => profiles.length).toBe(1);
+    await page.clock.fastForward(501);
+    await expect(
+      page.getByRole("status", { name: "Проверяем соединение" }),
+    ).toBeVisible();
+    const backgroundProfile = profiles.at(-1);
+    if (!backgroundProfile) throw new Error("Expected a background profile");
+    delayProfiles = false;
+    await backgroundProfile.fulfill({
+      response: await backgroundProfile.fetch({
+        url: backend.url + "/api/v1/auth/me",
+      }),
+    });
+    await expect(
+      page.getByRole("status", { name: "Соединение восстановлено" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Выйти" }).click();
     await expect(page).toHaveURL("/login");
     await page.clock.fastForward(2_000);

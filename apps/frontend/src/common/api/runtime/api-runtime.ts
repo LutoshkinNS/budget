@@ -12,7 +12,13 @@ import {
 } from "../api-transport.ts";
 import { createAppQueryClient } from "../app-query.ts";
 
+import {
+  type ConnectionRefresh,
+  createConnectionRefresh,
+} from "./connection-refresh.ts";
+
 export type ApiRuntime = {
+  connectionRefresh?: ConnectionRefresh;
   transport: ApiTransport;
   queryClient: QueryClient;
   dispose(): void;
@@ -34,10 +40,12 @@ export function createApiRuntime({
   observer,
 }: ApiRuntimeDependencies): ApiRuntime {
   let isDisposed = false;
+  const connectionRefresh = createConnectionRefresh();
   const transport = createApiTransport(
     fetch,
     observer,
     getSessionToken ? () => getSessionToken(queryClient) : undefined,
+    connectionRefresh,
   );
   const captureFeedbackAdmission = (client: QueryClient) => {
     const canNotify = captureMutationFeedback?.(client);
@@ -56,6 +64,7 @@ export function createApiRuntime({
   );
 
   return {
+    connectionRefresh,
     transport,
     queryClient,
     dispose: () => {

@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { reportAuthDiagnostic } from "@/common/api/diagnostics/auth-diagnostic-journal.ts";
 import { getAuthMeQueryKey } from "@/common/api/generate/authentication/authentication.gen.ts";
-import { getSessionContext, useMe } from "@/modules/user";
+import { ConnectionIndicator, getSessionContext, useMe } from "@/modules/user";
 
 import { AppPending } from "../app-pending.tsx";
 
@@ -41,14 +41,6 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
       mountedRef.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (data && isFetching && !isError) {
-      reportAuthDiagnostic("auth_status_visible");
-      return () => reportAuthDiagnostic("auth_status_hidden");
-    }
-    return undefined;
-  }, [data, isError, isFetching]);
 
   useEffect(() => {
     if (isUnauthorized && !redirectStartedRef.current) {
@@ -88,21 +80,12 @@ export function AuthLoadingBoundary({ children }: AuthLoadingBoundaryProps) {
   if (data) {
     return (
       <>
-        <div className={styles.refreshSlot}>
-          {isError && (
-            <div className={styles.refreshStatus} role="status">
-              <span>Не удалось обновить данные авторизации.</span>
-              <button type="button" onClick={() => void retryCheck()}>
-                Повторить
-              </button>
-            </div>
-          )}
-          {!isError && isFetching && (
-            <div className={styles.refreshStatus} role="status">
-              Обновляем данные авторизации…
-            </div>
-          )}
-        </div>
+        <ConnectionIndicator
+          fetching={isFetching}
+          failed={isError}
+          paused={isPaused}
+          retry={() => refetch({ cancelRefetch: false })}
+        />
         {children}
       </>
     );

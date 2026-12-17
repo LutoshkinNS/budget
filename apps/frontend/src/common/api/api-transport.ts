@@ -4,7 +4,11 @@ import {
   parseValidatedResponse,
   parseVoidResponse,
 } from "./transport/response-parser.ts";
-import type { ApiTransport, ApiTransportObserver } from "./transport/types.ts";
+import type {
+  ApiTransport,
+  ApiTransportObserver,
+  RefreshLifecycle,
+} from "./transport/types.ts";
 
 export type {
   ApiRequestContext,
@@ -21,12 +25,14 @@ export function createApiTransport(
   fetchImpl: typeof globalThis.fetch,
   observer?: ApiTransportObserver,
   getSessionToken?: () => object,
+  lifecycle?: RefreshLifecycle,
 ): ApiTransport {
   const httpClient = createHttpClient(fetchImpl, __API_BASE_URL__);
   const fetchWithRefresh = createAuthRefresh(
     httpClient,
     observer,
     getSessionToken,
+    lifecycle,
   );
 
   return {

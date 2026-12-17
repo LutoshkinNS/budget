@@ -22,6 +22,15 @@ export function Notifications({ notifications, onClose }: NotificationsProps) {
           {notification.message && (
             <div className={s.message}>{notification.message}</div>
           )}
+          {notification.action && (
+            <button
+              className={s.action}
+              type="button"
+              onClick={notification.action.onClick}
+            >
+              {notification.action.label}
+            </button>
+          )}
         </Notification>
       ))}
     </div>

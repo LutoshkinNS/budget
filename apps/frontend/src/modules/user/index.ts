@@ -1,4 +1,5 @@
 export { useMe } from "./model/use-me.ts";
+export { ConnectionIndicator } from "./ui/connection-indicator.tsx";
 export { getSessionContext } from "./model/session-context.ts";
 export type {
   SessionContext,

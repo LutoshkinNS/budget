@@ -17,3 +17,14 @@
   opacity: 0.8;
   margin-top: 2px;
 }
+
+.action {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--app-border-color);
+  border-radius: 6px;
+  background: var(--app-surface-raised-color);
+  color: var(--app-accent-color);
+  font: inherit;
+  cursor: pointer;
+}
